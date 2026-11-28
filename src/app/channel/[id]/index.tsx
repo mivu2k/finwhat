@@ -61,6 +61,7 @@ export default function ChannelThreads() {
   useFocusEffect(useCallback(() => { fetchPage(0); loadCounts(); }, [fetchPage, loadCounts]));
 
   const [quick, setQuick] = useState('');
+  const [formMenu, setFormMenu] = useState(false);
   /** One typed message = one claim: a single item becomes the expense, several become its line items. Sent = submitted. */
   async function quickSend() {
     const text = quick.trim();
@@ -191,10 +192,15 @@ export default function ChannelThreads() {
       {canCreate ? (
         // a chat box: type "lunch 400" (or "lunch 400, taxi 600") and send; camera, mic and the full form sit beside it
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, padding: 8, paddingBottom: 10 + insets.bottom, backgroundColor: t.card, borderTopWidth: 1, borderColor: t.border }}>
-          <IconButton name="add" label="New expense or advance (full form)" color={t.muted} onPress={() => router.push(`/channel/${id}/new`)} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Open a form: full expense, several at once, or an advance" onPress={() => setFormMenu(true)}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, height: 44, paddingHorizontal: 12, borderRadius: 22,
+              backgroundColor: pressed ? t.border : t.surface })}>
+            <Ionicons name="document-text-outline" size={17} color={t.primary} />
+            <Text style={{ color: t.text, fontWeight: '700', fontSize: 13 }}>Form</Text>
+          </Pressable>
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', backgroundColor: t.surface, borderRadius: 22, paddingLeft: 14, paddingRight: 4, minHeight: 44 }}>
             <TextInput value={quick} onChangeText={setQuick} placeholder="lunch 400, taxi 600" placeholderTextColor={t.faint} multiline
-              accessibilityLabel="Type an expense, like lunch 400" onSubmitEditing={quickSend} blurOnSubmit
+              accessibilityLabel="Type an expense, like lunch 400" onSubmitEditing={quickSend} blurOnSubmit numberOfLines={1}
               style={[{ flex: 1, color: t.text, fontSize: 16, paddingVertical: 11, maxHeight: 120 }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null]} />
             {!quick.trim() && <IconButton name="camera-outline" label="Receipt photo" color={t.muted} onPress={() => setPhotoSheet(true)} />}
           </View>
@@ -207,6 +213,11 @@ export default function ChannelThreads() {
           <Text style={{ color: t.muted, textAlign: 'center' }}>You can read this channel but not post in it.</Text>
         </View>
       )}
+      <Sheet visible={formMenu} onClose={() => setFormMenu(false)} title="Open a form" options={[
+        { icon: 'receipt-outline', label: 'Expense', hint: 'One receipt or invoice, with as many lines as it has', onPress: () => router.push(`/channel/${id}/new`) },
+        { icon: 'grid-outline', label: 'Several at once', hint: 'A spreadsheet: one row per expense', onPress: () => router.push(`/channel/${id}/new?view=sheet`) },
+        { icon: 'wallet-outline', label: 'Advance', hint: 'Money given before it is spent', onPress: () => router.push(`/channel/${id}/new?kind=advance`) },
+      ]} />
       <Sheet visible={menu} onClose={() => setMenu(false)} title={channel ? `# ${channel.name}` : ''} options={[
         { icon: 'bar-chart-outline', label: 'Reports', hint: 'PDF and Excel for this channel', onPress: () => router.push(`/channel/${id}/reports`) },
         { icon: 'people-outline', label: tr('Members'), hint: 'Invites, limits, delegation', onPress: () => router.push(`/channel/${id}/members`) },

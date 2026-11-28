@@ -1,4 +1,4 @@
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEffect, useState } from 'react';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -24,7 +24,7 @@ export default function NewExpense() {
   const insets = useSafeAreaInsets();
   const t = useTheme();
   const [templates, setTemplates] = useState<{ id: string; name: string; data: Partial<FormValues> }[]>([]);
-  const [view, setView] = useState<'form' | 'sheet'>(startView === 'text' || startView === 'sheet' ? 'sheet' : 'form');
+  const view = startView === 'text' || startView === 'sheet' ? 'sheet' : 'form'; // the spreadsheet is its own entry in the chat box menu
   const [initial, setInitial] = useState<{ key: string; values: Partial<FormValues> }>({ key: 'blank', values: {} });
   const loadTemplates = () => { api('GET', `/channels/${id}/templates`).then(setTemplates).catch(() => {}); };
   useEffect(loadTemplates, [id]);
@@ -67,16 +67,13 @@ export default function NewExpense() {
     <Screen>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'} keyboardVerticalOffset={insets.top + 56}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 + insets.bottom, maxWidth: view === 'sheet' ? 1100 : 640, width: '100%', alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
-        <Stack.Screen options={{ title: view === 'sheet' ? 'New entries' : advance ? 'New advance' : 'New expense' }} />
-        <View style={{ marginBottom: 20 }}>
-          <Chips label="Enter as" options={[{ id: 'form', name: 'Form' }, { id: 'sheet', name: 'Spreadsheet (many at once)' }]} value={view} onChange={x => x && setView(x as 'form' | 'sheet')} />
-        </View>
-        {view === 'form' && (
-          <View style={{ marginBottom: 20 }}>
-            <Chips label="Type" options={[{ id: 'expense', name: 'Expense', icon: 'receipt-outline' }, { id: 'advance', name: 'Advance', icon: 'wallet-outline' }]}
-              value={advance ? 'advance' : 'expense'} onChange={x => x && setAdvance(x === 'advance')} />
-          </View>
-        )}
+        <Stack.Screen options={{ title: view === 'sheet' ? 'Several at once' : advance ? 'New advance' : 'New expense',
+          // expense or advance is one switch in the corner, not a question at the top
+          headerRight: view === 'form' ? () => (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 8 }}>
+              <Text style={{ color: t.muted, fontSize: 13, fontWeight: '600' }}>Advance</Text>
+              <Switch accessibilityLabel="This is an advance" value={advance} onValueChange={setAdvance} />
+            </View>) : undefined }} />
         {view === 'sheet' ? <ExpenseSheet startTyping={startView === 'text'} role={channel.my_role} uid={uid} channelId={id} workspaceId={channel.workspace_id} currency={channel.base_currency} onDone={() => router.back()} /> : <>
         {advance && members.length > 1 && (
           <View style={{ marginBottom: 20 }}>
