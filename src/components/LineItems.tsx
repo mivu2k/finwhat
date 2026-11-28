@@ -43,14 +43,15 @@ function Rollup({ items, currency }: { items: LineItem[]; currency: string }) {
   );
 }
 
-export function LineItems({ thread, msgs, canDecide, canChat, onChanged }: {
-  thread: Thread; msgs: Message[]; canDecide: boolean; canChat: boolean; onChanged: () => void;
+export function LineItems({ thread, msgs, canDecide, canChat, canSplit, onChanged }: {
+  thread: Thread; msgs: Message[]; canDecide: boolean; canChat: boolean; canSplit?: boolean; onChanged: () => void;
 }) {
   const t = useTheme();
   const items = thread.line_items ?? [];
   const [open, setOpen] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [parts, setParts] = useState<{ description: string; amount: string }[] | null>(null); // split editor
   const item = items.find(i => i.id === open);
   const chat = msgs.filter(m => m.item_id && m.item_id === open);
   const hasIds = items.every(i => i.id);
@@ -61,6 +62,14 @@ export function LineItems({ thread, msgs, canDecide, canChat, onChanged }: {
     setBusy(true);
     try { await api('POST', `/threads/${thread.id}/items/${open}/decision`, { status, reason: reason || null }); setText(''); onChanged(); }
     catch (e) { Alert.alert('Error', errMsg(e)); }
+    setBusy(false);
+  }
+  async function split() {
+    setBusy(true);
+    try {
+      await api('POST', `/threads/${thread.id}/items/${open}/split`, { parts: parts!.map(p => ({ description: p.description.trim(), amount: Number(p.amount.replace(/,/g, '')) })) });
+      setParts(null); setOpen(null); onChanged();
+    } catch (e) { Alert.alert('Error', errMsg(e)); }
     setBusy(false);
   }
   async function say() {
@@ -78,7 +87,7 @@ export function LineItems({ thread, msgs, canDecide, canChat, onChanged }: {
       {items.map((i, n) => {
         const count = msgs.filter(m => m.item_id && m.item_id === i.id).length;
         return (
-          <Pressable key={i.id ?? n} disabled={!hasIds} onPress={() => { setOpen(i.id!); setText(''); }} accessibilityRole="button"
+          <Pressable key={i.id ?? n} disabled={!hasIds} onPress={() => { setOpen(i.id!); setText(''); setParts(null); }} accessibilityRole="button"
             accessibilityLabel={`${i.description}, ${money(i.qty * i.amount, thread.currency)}, ${ITEM_LABEL[statusOf(i)]}`}
             style={({ pressed }) => ({ flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: t.card, borderRadius: radius.sm, padding: 10, minHeight: 52, opacity: pressed ? 0.8 : 1 })}>
             <View style={{ flex: 1, gap: 4 }}>
@@ -112,6 +121,29 @@ export function LineItems({ thread, msgs, canDecide, canChat, onChanged }: {
             <Text style={{ color: t.text, fontSize: 18, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{money(item.qty * item.amount, thread.currency)}</Text>
           </View>
           {item.reason ? <Text style={{ color: t.muted }}>Reason: {item.reason}</Text> : null}
+          {parts && (() => {
+            const whole = item.qty * item.amount, left = Math.round((whole - parts.reduce((a, p) => a + (Number(p.amount.replace(/,/g, '')) || 0), 0)) * 100) / 100;
+            const ok = parts.every(p => p.description.trim() && Number(p.amount) > 0) && left === 0;
+            return (
+              <View style={{ gap: 8, backgroundColor: t.surface, borderRadius: radius.sm, padding: 10 }}>
+                <Text style={{ color: t.text, fontWeight: '700' }}>Split into parts</Text>
+                {parts.map((p, n) => (
+                  <View key={n} style={{ flexDirection: 'row', gap: 8 }}>
+                    <View style={{ flex: 2 }}><Field value={p.description} placeholder={n ? 'Warranty' : 'Hardware'} accessibilityLabel={`Part ${n + 1} description`}
+                      onChangeText={x => setParts(ps => ps!.map((q, k) => (k === n ? { ...q, description: x } : q)))} /></View>
+                    <View style={{ flex: 1 }}><Field value={p.amount} placeholder="0.00" keyboardType="decimal-pad" inputMode="decimal" accessibilityLabel={`Part ${n + 1} amount`}
+                      onChangeText={x => setParts(ps => ps!.map((q, k) => (k === n ? { ...q, amount: x.replace(/[^\d.,]/g, '') } : q)))} /></View>
+                  </View>
+                ))}
+                <Text style={{ color: left === 0 ? t.muted : t.warn, fontSize: 13 }}>{left === 0 ? 'Parts add up to the item.' : `${money(Math.abs(left), thread.currency)} ${left > 0 ? 'still to allocate' : 'too much'}`}</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  <Button small kind="text" icon="add" title="Add part" onPress={() => setParts(ps => [...ps!, { description: '', amount: left > 0 ? left.toFixed(2) : '' }])} />
+                  <Button small kind="text" title="Cancel" onPress={() => setParts(null)} />
+                  <Button small icon="git-branch-outline" title="Split" disabled={!ok} busy={busy} onPress={split} />
+                </View>
+              </View>
+            );
+          })()}
           <ScrollView style={{ maxHeight: 260 }} contentContainerStyle={{ gap: 8 }}>
             {chat.length === 0 && <Text style={{ color: t.faint }}>No messages on this item yet.</Text>}
             {chat.map(m => (
@@ -126,6 +158,7 @@ export function LineItems({ thread, msgs, canDecide, canChat, onChanged }: {
           )}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {canChat && <Button small kind="ghost" icon="chatbubble-outline" title="Send" onPress={say} busy={busy} disabled={!text.trim()} />}
+            {canSplit && !parts && <Button small kind="ghost" icon="git-branch-outline" title="Split" onPress={() => setParts([{ description: item.description, amount: '' }, { description: '', amount: '' }])} />}
             {canDecide && statusOf(item) !== 'approved' && <Button small icon="checkmark-circle" title="Approve item" onPress={() => decide('approved')} busy={busy} />}
             {canDecide && statusOf(item) !== 'needs_info' && <Button small kind="ghost" icon="help-circle" title="Needs info" onPress={() => decide('needs_info')} busy={busy} />}
             {canDecide && statusOf(item) !== 'rejected' && <Button small kind="danger" icon="close-circle" title="Reject item" onPress={() => decide('rejected')} busy={busy} />}

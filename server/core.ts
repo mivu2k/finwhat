@@ -161,6 +161,36 @@ function keepDecisions(next: string, prev: unknown, out: Record<string, unknown>
   return JSON.stringify(items);
 }
 
+/** Split one line item into parts (e.g. 320 = 200 hardware + 120 warranty). Parts must add up to the item; each is decided on its own. */
+export async function splitItem(pool: Pool, uid: string, threadId: string, itemId: string, rawParts: unknown) {
+  if (!Array.isArray(rawParts) || rawParts.length < 2 || rawParts.length > 20) fail(400, 'split into 2 to 20 parts');
+  return tx(pool, async c => {
+    const t = await one(c, 'SELECT * FROM threads WHERE id = ? FOR UPDATE', [threadId]);
+    if (!t) fail(404, 'thread not found');
+    const role = await channelRole(c, uid, t.channel_id);
+    if (!role) fail(404, 'thread not found');
+    if (!canEditFields(t.status, role, t.created_by === uid) || ['approved', 'unpaid', 'paid'].includes(t.status)) fail(403, 'this expense can no longer be split');
+    const items = parseItems(t.line_items) as (Item & { description: string; category_id?: string | null })[];
+    const at = items.findIndex(i => i.id === itemId);
+    if (at < 0) fail(404, 'line item not found');
+    const orig = items[at];
+    const parts = (rawParts as any[]).map(p => {
+      const description = String(p?.description ?? '').trim().slice(0, 200), amount = Math.round(Number(p?.amount) * 100) / 100;
+      if (!description) fail(400, 'every part needs a description');
+      if (!(amount > 0)) fail(400, `bad amount for "${description}"`);
+      return { id: randomUUID(), description, qty: 1, amount, category_id: p?.category_id ? String(p.category_id) : orig.category_id ?? null, status: 'pending' as ItemStatus, split_from: orig.id };
+    });
+    const whole = Math.round(orig.qty * orig.amount * 100) / 100, sum = Math.round(parts.reduce((s, p) => s + p.amount, 0) * 100) / 100;
+    if (sum !== whole) fail(400, `the parts add up to ${sum.toFixed(2)}, but the item is ${whole.toFixed(2)}`);
+    await assertItemCategories(c, t.channel_id, JSON.stringify(parts));
+    items.splice(at, 1, ...parts);
+    await c.query('UPDATE threads SET line_items = ?, amount = ? WHERE id = ?', [JSON.stringify(items), itemsTotal(items), threadId]);
+    await systemMessage(c, threadId, `${await userName(c, uid)} split "${orig.description}" into ${parts.map(p => `${p.description} ${p.amount.toFixed(2)}`).join(' + ')}`);
+    await audit(c, uid, t.channel_id, 'threads', threadId, 'SPLIT', { item: orig }, { parts });
+    return { ids: parts.map(p => p.id) };
+  });
+}
+
 /** Approver decides one line item while the expense is under review. */
 export async function decideItem(pool: Pool, uid: string, threadId: string, itemId: string, status: ItemStatus, reason?: string | null) {
   if (!['pending', 'approved', 'rejected', 'needs_info'].includes(status)) fail(400, 'bad item status');
@@ -963,6 +993,7 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
   { m: 'PATCH', p: '/threads/:id', h: async req => updateThread(pool, req.uid, req.params.id as string, req.body) },
   { m: 'POST', p: '/threads/:id/transition', h: async req =>
     ({ status: await transition(pool, req.uid, req.params.id as string, req.body.to, req.body.comment) }) },
+  { m: 'POST', p: '/threads/:id/items/:item/split', h: async req => splitItem(pool, req.uid, req.params.id as string, req.params.item as string, req.body?.parts) },
   { m: 'POST', p: '/threads/:id/items/:item/decision', h: async req =>
     decideItem(pool, req.uid, req.params.id as string, req.params.item as string, req.body.status, req.body.reason) },
   { m: 'GET', p: '/threads/:id/messages', h: async req => {

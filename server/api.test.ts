@@ -548,6 +548,18 @@ test('security audit regressions: delegation revoke, scoped duplicate notice, fo
   await denied(tok.head, 'POST', `/workspaces/${w}/budgets`, { scope: 'category', target: foreign, amount: 1 });
 });
 
+test('a line item can be split into parts that add up to it', async () => {
+  const { id } = await ok(tok.mem, 'POST', `/channels/${ch}/threads`, { title: 'Monitor', line_items: [{ description: 'Monitor', amount: 320 }, { description: 'Cable', amount: 10 }] });
+  const [mon] = (await ok(tok.mem, 'GET', `/threads/${id}`)).line_items.map((i: any) => i.id);
+  await denied(tok.mem, 'POST', `/threads/${id}/items/${mon}/split`, { parts: [{ description: 'Hardware', amount: 200 }, { description: 'Warranty', amount: 100 }] }); // 300 ≠ 320
+  await denied(tok.view, 'POST', `/threads/${id}/items/${mon}/split`, { parts: [{ description: 'a', amount: 200 }, { description: 'b', amount: 120 }] });
+  await ok(tok.mem, 'POST', `/threads/${id}/items/${mon}/split`, { parts: [{ description: 'Hardware', amount: 200 }, { description: 'Warranty', amount: 120 }] });
+  const t = await ok(tok.mem, 'GET', `/threads/${id}`);
+  assert.deepEqual(t.line_items.map((i: any) => [i.description, i.amount]), [['Hardware', 200], ['Warranty', 120], ['Cable', 10]]);
+  assert.equal(Number(t.amount), 330);
+  assert.ok(t.line_items[0].id !== t.line_items[1].id && t.line_items[0].split_from === mon);
+});
+
 test('appearance is saved with the profile', async () => {
   assert.equal((await ok(tok.view, 'GET', '/me')).theme_mode, 'system');
   await ok(tok.view, 'PATCH', '/me/appearance', { theme_mode: 'dark', accent: 'violet' });
