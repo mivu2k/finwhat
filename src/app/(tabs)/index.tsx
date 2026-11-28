@@ -76,10 +76,10 @@ export default function Channels() {
             <HeroPanel>
               <Pressable accessibilityRole="link" disabled={!waiting} onPress={() => router.push('/search')} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={{ color: t.onHero, fontSize: 13, fontWeight: '600', opacity: 0.9 }}>{waiting ? 'Waiting for your approval' : 'Nothing waiting for you'}</Text>
-                  <Text style={{ color: t.onHero, fontSize: 30, fontWeight: '800', letterSpacing: -0.5 }}>{waiting} {waiting === 1 ? 'expense' : 'expenses'}</Text>
+                  <Text style={{ color: t.text, fontSize: 13, fontWeight: '600', opacity: 0.9 }}>{waiting ? 'Waiting for your approval' : 'Nothing waiting for you'}</Text>
+                  <Text style={{ color: t.text, fontSize: 30, fontWeight: '800', letterSpacing: -0.5 }}>{waiting} {waiting === 1 ? 'expense' : 'expenses'}</Text>
                 </View>
-                {waiting > 0 && <Ionicons name="chevron-forward-circle" size={30} color={t.onHero} />}
+                {waiting > 0 && <Ionicons name="chevron-forward-circle" size={30} color={t.primary} />}
               </Pressable>
               <Pressable accessibilityRole="search" accessibilityLabel="Search expenses" onPress={() => router.push('/search')}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: t.card, borderRadius: radius.md, paddingHorizontal: 14, height: 48 }}>

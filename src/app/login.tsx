@@ -116,12 +116,12 @@ export default function Login() {
         <View style={{ width: '100%', maxWidth: 400, alignSelf: 'center', gap: 24 }}>
           <HeroPanel style={{ padding: 22 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Ionicons name="receipt" size={24} color={t.onHero} />
-              <Text style={{ color: t.onHero, fontSize: 18, fontWeight: '800' }}>ExpenseChat.</Text>
+              <Ionicons name="receipt" size={24} color={t.text} />
+              <Text style={{ color: t.text, fontSize: 18, fontWeight: '800' }}>ExpenseChat.</Text>
             </View>
             <View style={{ gap: 4 }}>
-              <Text accessibilityRole="header" style={{ color: t.onHero, fontSize: 28, fontWeight: '800', letterSpacing: -0.5 }}>{signup ? 'Create your account' : 'Welcome back'}</Text>
-              <Text style={{ color: t.onHero, fontSize: 15, opacity: 0.92 }}>{signup ? 'Start tracking and approving expenses with your team.' : 'Sign in to see your team’s expense threads.'}</Text>
+              <Text accessibilityRole="header" style={{ color: t.text, fontSize: 28, fontWeight: '800', letterSpacing: -0.5 }}>{signup ? 'Create your account' : 'Welcome back'}</Text>
+              <Text style={{ color: t.text, fontSize: 15, opacity: 0.92 }}>{signup ? 'Start tracking and approving expenses with your team.' : 'Sign in to see your team’s expense threads.'}</Text>
             </View>
           </HeroPanel>
 

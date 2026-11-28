@@ -84,7 +84,7 @@ export default function Search() {
           </View>
         }
         renderItem={({ item }) => !selecting ? <ThreadRow item={item} showChannel /> : (
-          <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: t.card }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected.includes(item.id) }} accessibilityLabel={`Select ${item.title ?? item.vendor ?? 'expense'}`}
               onPress={() => toggle(item.id)} style={{ width: 48, minHeight: 64, alignItems: 'center', justifyContent: 'center' }}>
               <Ionicons name={selected.includes(item.id) ? 'checkbox' : 'square-outline'} size={24} color={selected.includes(item.id) ? t.primary : t.muted} />

@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { api, onOutboxChange } from './api';
 import { useT } from './i18n';
 import type { Status } from './workflow';
@@ -295,6 +296,8 @@ function Backdrop() {
       <View style={blob(t.blobA, { top: -120, left: -100 }, 420)} />
       <View style={blob(t.blobB, { top: '35%', right: -140 }, 460)} />
       <View style={blob(t.blobC, { bottom: -160, left: '20%' }, 400)} />
+      {/* fades the colour out under the header, so the plain header and the backdrop meet without an edge */}
+      <LinearGradient colors={[t.bg, `${t.bg}00`]} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 140 }} />
     </View>
   );
 }
