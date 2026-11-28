@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { FlatList, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { FlatList, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
@@ -10,6 +10,7 @@ import { useT } from '../../../lib/i18n';
 import { isApprover, type Status } from '../../../lib/workflow';
 import { Button, Field, Skeleton, Alert, Chips, Empty, IconButton, Screen, Sheet, useTheme } from '../../../lib/ui';
 import { FeedMessage } from '../../../components/FeedMessage';
+import { parseQuickList } from '../../../lib/quickList';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -58,6 +59,27 @@ export default function ChannelThreads() {
   const [counts, setCounts] = useState<Record<string, number>>({});
   const loadCounts = useCallback(() => { api<Record<string, number>>('GET', `/channels/${id}/counts`).then(setCounts).catch(() => {}); }, [id]);
   useFocusEffect(useCallback(() => { fetchPage(0); loadCounts(); }, [fetchPage, loadCounts]));
+
+  const [quick, setQuick] = useState('');
+  /** One typed message = one claim: a single item becomes the expense, several become its line items. Sent = submitted. */
+  async function quickSend() {
+    const text = quick.trim();
+    if (!text || busy) return;
+    const { items, bad } = parseQuickList(text.replace(/,/g, '\n').replace(/(\d)\n(\d{3}\b)/g, '$1,$2'));
+    if (!items.length || bad.length) return Alert.alert('Add an amount', `Write what and how much, like "lunch 400".${bad.length ? `\nNo amount found in: ${bad.join(', ')}` : ''}`);
+    const threadId = uuid();
+    const body = items.length === 1 ? { title: items[0].description, amount: items[0].amount }
+      : { title: items.map(i => i.description).join(', ').slice(0, 120), line_items: items.map(i => ({ description: i.description, amount: i.amount })) };
+    setBusy(true);
+    try {
+      const r = await send('POST', `/channels/${id}/threads`, { ...body, id: threadId, currency: channel?.base_currency, source_type: 'form', expense_date: new Date().toISOString().slice(0, 10) });
+      await send('POST', `/threads/${threadId}/transition`, { to: 'submitted' }).catch(e => Alert.alert('Saved as a draft', errMsg(e)));
+      setQuick('');
+      if (r.queued) Alert.alert(tr('Offline: will sync when back online'));
+      fetchPage(0); loadCounts();
+    } catch (e) { Alert.alert(tr('Error'), errMsg(e)); }
+    setBusy(false);
+  }
 
   /** Photo/PDF capture: thread is created as a Draft, files attached, then "Convert to form" runs inside the thread. */
   async function capture(source: 'camera' | 'gallery' | 'file') {
@@ -167,18 +189,18 @@ export default function ChannelThreads() {
           : <Empty icon="receipt-outline" title={tr('No expenses yet.')} hint="Post the first one below: fill a form, record a voice note or snap a receipt." />}</View>}
       />
       {canCreate ? (
-        <View style={{ flexDirection: 'row', gap: 8, padding: 10, paddingBottom: 14 + insets.bottom, backgroundColor: t.card, borderTopWidth: 1, borderColor: t.border }}>
-          {([['add-circle-outline', 'New', t.primary, () => router.push(`/channel/${id}/new`)],
-            ['chatbox-ellipses-outline', 'Text', t.primary, () => router.push(`/channel/${id}/new?view=text`)],
-            ['mic-outline', 'Voice', t.primary, () => router.push(`/channel/${id}/voice`)],
-            ['camera-outline', 'Photo', t.primary, () => setPhotoSheet(true)]] as const).map(([icon, label, color, go]) => (
-            <Pressable key={label} accessibilityRole="button" accessibilityLabel={label === 'New' ? 'New expense or advance' : `New expense by ${label.toLowerCase()}`} disabled={busy} onPress={go}
-              style={({ pressed }) => ({ flex: 1, minHeight: 56, borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 2,
-                backgroundColor: pressed ? t.border : t.surface, opacity: busy ? 0.5 : 1 })}>
-              <Ionicons name={icon} size={20} color={color} />
-              <Text style={{ color: t.text, fontWeight: '600', fontSize: 12 }}>{tr(label)}</Text>
-            </Pressable>
-          ))}
+        // a chat box: type "lunch 400" (or "lunch 400, taxi 600") and send; camera, mic and the full form sit beside it
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, padding: 8, paddingBottom: 10 + insets.bottom, backgroundColor: t.card, borderTopWidth: 1, borderColor: t.border }}>
+          <IconButton name="add" label="New expense or advance (full form)" color={t.muted} onPress={() => router.push(`/channel/${id}/new`)} />
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', backgroundColor: t.surface, borderRadius: 22, paddingLeft: 14, paddingRight: 4, minHeight: 44 }}>
+            <TextInput value={quick} onChangeText={setQuick} placeholder="lunch 400, taxi 600" placeholderTextColor={t.faint} multiline
+              accessibilityLabel="Type an expense, like lunch 400" onSubmitEditing={quickSend} blurOnSubmit
+              style={[{ flex: 1, color: t.text, fontSize: 16, paddingVertical: 11, maxHeight: 120 }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null]} />
+            {!quick.trim() && <IconButton name="camera-outline" label="Receipt photo" color={t.muted} onPress={() => setPhotoSheet(true)} />}
+          </View>
+          {quick.trim()
+            ? <IconButton name="send" label="Send expense" color={t.primaryText} bg={t.primary} onPress={quickSend} />
+            : <IconButton name="mic" label="Voice note" color={t.primaryText} bg={t.primary} onPress={() => router.push(`/channel/${id}/voice`)} />}
         </View>
       ) : (
         <View style={{ padding: 14, paddingBottom: 14 + insets.bottom, backgroundColor: t.card, borderTopWidth: 1, borderColor: t.border }}>
