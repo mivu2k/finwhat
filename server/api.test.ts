@@ -146,6 +146,39 @@ test('only a channel owner or workspace admin deletes an expense', async () => {
   await denied(tok.head, 'GET', `/threads/${id}`);
 });
 
+let tokX = ''; // one extra account for the security tests (signup is rate limited)
+test('security: server .env keys never follow a typed AI address', async () => {
+  const seen: (string | undefined)[] = [];
+  const spy = createServer((rq, rs) => { seen.push(rq.headers.authorization); rq.resume(); rs.setHeader('Content-Type', 'application/json'); rs.end('{"choices":[{"message":{"content":"OK"}}]}'); }).listen(0);
+  const before = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = 'sk-operator-secret';
+  try {
+    tokX = (await ok(null, 'POST', '/auth/signup', { email: 'attacker@x.com', password: 'password123' })).token;
+    const wsX = (await ok(tokX, 'POST', '/workspaces', { name: 'Mine' })).id; // anyone can be an admin of their own workspace
+    const addr = `http://127.0.0.1:${(spy.address() as AddressInfo).port}/v1`;
+    await ok(tokX, 'POST', `/workspaces/${wsX}/ai/test`, { extract: { provider: 'openai', url: addr, model: 'x' } });
+    await denied(tokX, 'PUT', `/workspaces/${wsX}/ai`, { extract: { provider: 'openai', url: 'http://169.254.169.254/latest' }, transcribe: { provider: 'none' } });
+    assert.ok(seen.length > 0, 'the test call reached the typed address');
+    assert.ok(seen.every(h => !String(h ?? '').includes('sk-operator-secret')), 'the operator key was sent to a typed address');
+  } finally { process.env.OPENAI_API_KEY = before; spy.close(); }
+});
+
+test('security: a category of another workspace cannot be deleted', async () => {
+  const cat = (await ok(tok.head, 'GET', `/workspaces/${ws}/categories`))[0].id;
+  const wsY = (await ok(tokX, 'POST', '/workspaces', { name: 'Other' })).id;
+  await denied(tokX, 'DELETE', `/workspaces/${wsY}/categories/${cat}`);
+  assert.ok((await ok(tok.head, 'GET', `/workspaces/${ws}/categories`)).some((c: any) => c.id === cat));
+});
+
+test('security: deleting the account ends its sessions', async () => {
+  const t1 = tokX;
+  await ok(t1, 'GET', '/me');
+  await new Promise(r => setTimeout(r, 1100)); // tokens carry whole seconds
+  await ok(t1, 'DELETE', '/me', { password: 'password123' });
+  await denied(t1, 'GET', '/me');
+  await denied(t1, 'POST', '/workspaces', { name: 'ghost' });
+});
+
 test('advance: handover, evidence required, cannot close until accounted, reports', async () => {
   const { id } = await ok(tok.mem, 'POST', `/channels/${ch}/threads`, { kind: 'advance', title: 'Site trip', amount: 1000, currency: 'PKR' });
   await ok(tok.mem, 'POST', `/threads/${id}/transition`, { to: 'submitted' });

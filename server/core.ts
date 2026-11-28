@@ -657,7 +657,9 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
   { m: 'DELETE', p: '/workspaces/:id/categories/:cat', h: async req => {
     if ((await wsRole(pool, req.uid, req.params.id)) !== 'admin') fail(403, 'only a workspace admin can change categories');
     // expenses keep existing and become uncategorized (FK: ON DELETE SET NULL)
-    await pool.query('UPDATE ledger_entries SET category_id = NULL WHERE category_id = ?', [req.params.cat]);
+    // the category must belong to this workspace, or an admin of one workspace could clear another's ledger
+    if (!(await one(pool, 'SELECT 1 AS y FROM categories WHERE id = ? AND workspace_id = ?', [req.params.cat, req.params.id]))) fail(404, 'category not found');
+    await pool.query('UPDATE ledger_entries SET category_id = NULL WHERE category_id = ? AND workspace_id = ?', [req.params.cat, req.params.id]);
     await pool.query('DELETE FROM categories WHERE id = ? AND workspace_id = ?', [req.params.cat, req.params.id]);
   } },
   { m: 'GET', p: '/channels/:id', h: async req => {

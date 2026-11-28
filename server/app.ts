@@ -24,14 +24,15 @@ const hmac = (s: string) => createHmac('sha256', SECRET).update(s).digest('base6
 const safeEq = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 export function signToken(sub: string, ttlSec = 60 * 60 * 24 * 30) {
-  const body = `${b64('{"alg":"HS256","typ":"JWT"}')}.${b64(JSON.stringify({ sub, exp: Math.floor(Date.now() / 1000) + ttlSec }))}`;
+  const now = Math.floor(Date.now() / 1000);
+  const body = `${b64('{"alg":"HS256","typ":"JWT"}')}.${b64(JSON.stringify({ sub, iat: now, exp: now + ttlSec }))}`;
   return `${body}.${hmac(body)}`;
 }
-function verifyToken(token: string): string | null {
+function verifyToken(token: string): { sub: string; iat: number } | null {
   const [h, p, s] = token.split('.');
   if (!h || !p || !s || !safeEq(s, hmac(`${h}.${p}`))) return null;
-  const { sub, exp } = JSON.parse(Buffer.from(p, 'base64url').toString());
-  return exp > Date.now() / 1000 ? sub : null;
+  const { sub, exp, iat } = JSON.parse(Buffer.from(p, 'base64url').toString());
+  return exp > Date.now() / 1000 ? { sub, iat: Number(iat) || 0 } : null;
 }
 export function hashPassword(pw: string) {
   const salt = randomBytes(16).toString('hex');
@@ -115,7 +116,7 @@ export function createApp(pool: Pool) {
   };
   app.set('trust proxy', 'loopback');
   app.use((req, res, next) => {
-    res.set({ 'Access-Control-Allow-Origin': process.env.CORS_ORIGIN ?? '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Access-Control-Allow-Origin': process.env.CORS_ORIGIN ?? '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type',
       'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS' });
     if (req.method === 'OPTIONS') return res.sendStatus(204);
     next();
@@ -123,10 +124,12 @@ export function createApp(pool: Pool) {
   const json = express.json({ limit: '100kb' });
   const base = (req: Request) => process.env.PUBLIC_API_URL ?? `${req.protocol}://${req.get('host')}`;
 
-  const auth = (req: Request, _res: Response, next: NextFunction) => {
-    const uid = verifyToken((req.get('authorization') ?? '').replace(/^Bearer /, ''));
-    if (!uid) return next(new HttpError(401, 'not signed in'));
-    (req as AuthedReq).uid = uid; next();
+  // a password reset or account deletion sets users.tokens_after: every token issued before it stops working
+  const auth = async (req: Request, _res: Response, next: NextFunction) => {
+    const tok = verifyToken((req.get('authorization') ?? '').replace(/^Bearer /, ''));
+    const u = tok && await one(pool, 'SELECT tokens_after FROM users WHERE id = ?', [tok.sub]);
+    if (!tok || !u || (u.tokens_after != null && tok.iat < Number(u.tokens_after))) return next(new HttpError(401, 'not signed in'));
+    (req as AuthedReq).uid = tok.sub; next();
   };
   const r = (fn: (req: AuthedReq, res: Response) => Promise<unknown>) =>
     async (req: Request, res: Response) => { const out = await fn(req as AuthedReq, res); if (!res.headersSent) res.json(out ?? { ok: true }); };
@@ -190,7 +193,7 @@ export function createApp(pool: Pool) {
     const me = await one(pool, 'SELECT default_currency FROM users WHERE id = ?', [req.uid]);
     // the AI's own failure reason reaches the person (wrong key, model can't see photos...), not a bare 500
     const result = await extract(ai.extract, { texts: [...texts, ...notes], files, categories: cats.map(c => c.name),
-      defaultCurrency: me.default_currency, today: new Date().toISOString().slice(0, 10) }).catch(e => fail(502, `AI: ${(e as Error).message}`.slice(0, 300)));
+      defaultCurrency: me.default_currency, today: new Date().toISOString().slice(0, 10) }).catch(e => fail(502, `AI: ${aiReason(e)}`));
     await pool.query('INSERT INTO extractions (id, thread_id, fields, line_items, model, created_by) VALUES (?,?,?,?,?,?)',
       [randomUUID(), threadId, JSON.stringify(result.fields), JSON.stringify(result.line_items), ai.extract.model ?? process.env.EXTRACT_MODEL ?? 'claude-opus-5-5', req.uid]);
     const catName = String(result.fields.category.value ?? '').toLowerCase();
@@ -266,7 +269,7 @@ export function createApp(pool: Pool) {
     if (row && !good) await pool.query('UPDATE password_resets SET attempts = attempts + 1 WHERE user_id = ?', [u.id]);
     if (!good) fail(400, 'that code is wrong or has expired');
     if (String(req.body.password ?? '').length < 8) fail(400, 'password must be at least 8 characters');
-    await pool.query('UPDATE users SET password_hash = ? WHERE id = ?', [hashPassword(String(req.body.password)), u.id]);
+    await pool.query('UPDATE users SET password_hash = ?, tokens_after = ? WHERE id = ?', [hashPassword(String(req.body.password)), Math.floor(Date.now() / 1000), u.id]);
     await pool.query('DELETE FROM password_resets WHERE user_id = ?', [u.id]);
     return { ok: true };
   }));
@@ -281,7 +284,7 @@ export function createApp(pool: Pool) {
     await pool.query('DELETE FROM channel_members WHERE user_id = ?', [req.uid]);
     await pool.query('DELETE FROM workspace_members WHERE user_id = ?', [req.uid]);
     await pool.query('DELETE FROM push_tokens WHERE user_id = ?', [req.uid]);
-    await pool.query(`UPDATE users SET email = ?, full_name = 'Deleted user', password_hash = ? WHERE id = ?`, [`deleted-${req.uid}@deleted.invalid`, hashPassword(randomUUID()), req.uid]);
+    await pool.query(`UPDATE users SET email = ?, full_name = 'Deleted user', password_hash = ?, tokens_after = ? WHERE id = ?`, [`deleted-${req.uid}@deleted.invalid`, hashPassword(randomUUID()), Math.floor(Date.now() / 1000), req.uid]);
     return { ok: true };
   }));
 
@@ -316,12 +319,16 @@ export function createApp(pool: Pool) {
     const provider = kinds.includes(x?.provider) ? x.provider : 'none';
     const url = String(x?.url ?? '').trim().slice(0, 300) || null, model = String(x?.model ?? '').trim().slice(0, 120) || null;
     if (url && !/^https?:\/\/\S+$/.test(url)) fail(400, 'the address must start with http:// or https://');
+    if (url && /^https?:\/\/(\[?(169\.254\.|fd00:ec2|metadata\.google))/i.test(url)) fail(400, 'that address is not allowed');
     if (provider === 'openai' && !url && !x?.key && !x?.has_key) fail(400, 'give the server address, or an API key for OpenAI');
     return { provider, url, model, key: String(x?.key ?? '').trim() };
   };
   /** Blank key keeps the saved one; clear_key removes it. */
   const mergeAi = async (wsId: string, body: any) => {
-    const old = await aiConfig(wsId);
+    // a kept key can only be one this workspace saved itself: the server's .env keys must never follow an address a
+    // workspace admin typed (anyone can create a workspace, so that would hand the operator's key to any server)
+    const saved = await one(pool, 'SELECT extract_key, transcribe_key FROM ai_settings WHERE workspace_id = ?', [wsId]);
+    const old = { extract: { key: unseal(saved?.extract_key ?? null) }, transcribe: { key: unseal(saved?.transcribe_key ?? null) } };
     const ex = cleanAi(body.extract, ['none', 'anthropic', 'openai']), tr = cleanAi(body.transcribe, ['none', 'openai', 'builtin']);
     return { extract: { ...ex, key: body.extract?.clear_key ? null : ex.key || old.extract.key || null }, transcribe: { ...tr, key: body.transcribe?.clear_key ? null : tr.key || old.transcribe.key || null } };
   };
@@ -335,6 +342,13 @@ export function createApp(pool: Pool) {
       [wsId, c.extract.provider, c.extract.url, c.extract.model, c.extract.key && seal(c.extract.key), c.transcribe.provider, c.transcribe.url, c.transcribe.model, c.transcribe.key && seal(c.transcribe.key)]);
     return { ok: true };
   }));
+  /** Only reasons we wrote ourselves, so a typed address can't be used to read another server's replies. */
+  const aiReason = (e: unknown) => {
+    const m = (e as Error)?.message ?? '';
+    return /^(this AI model cannot read photos|this AI can read photos|the AI did not return usable data|extraction declined|extraction returned no data|the AI server sent an empty reply)/.test(m) ? m.slice(0, 200)
+      : /answered (\d+)/.test(m) ? `the AI server answered ${m.match(/answered (\d+)/)![1]}` : /401|403|auth|api.?key/i.test(m) ? 'the key was refused'
+      : /404|model/i.test(m) ? 'that model was not found' : /timeout|timed out|abort/i.test(m) ? 'the AI took too long to answer' : 'could not reach the AI service';
+  };
   app.post('/workspaces/:id/ai/test', auth, json, r(async req => {
     const wsId = req.params.id as string;
     await requireAdmin(req.uid, wsId);
@@ -342,10 +356,7 @@ export function createApp(pool: Pool) {
     if (c.extract.provider === 'none') fail(400, 'choose an AI first');
     const started = Date.now();
     try { await testExtract(c.extract); return { ok: true, ms: Date.now() - started }; }
-    catch (e) { // only a short reason: this must not become a way to read other servers' responses
-      const m = (e as Error).message ?? '';
-      return { ok: false, error: /answered \d+|empty reply/.test(m) ? m : /401|403|auth/i.test(m) ? 'the key was refused' : /404|model/i.test(m) ? 'that model was not found' : 'could not reach that address from the server' };
-    }
+    catch (e) { return { ok: false, error: aiReason(e) }; }
   }));
 
   // every database-only route lives in core.ts (shared with the phone's offline mode); mount them behind auth
