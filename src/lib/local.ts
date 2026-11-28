@@ -65,7 +65,8 @@ function engine() {
       const ws = await createWorkspace(pool as any, LOCAL_UID, 'My expenses');
       await createChannel(pool as any, LOCAL_UID, ws, 'General', false); // no second person to approve: submit = approved
     }
-    const routes = coreRoutes(pool as any, { ai: async () => ({ transcribe: false, extract: false }), fileUrl: (_req, id) => fileFor(id).uri });
+    const routes = coreRoutes(pool as any, { ai: async () => ({ transcribe: false, extract: false }), fileUrl: (_req, id) => fileFor(id).uri,
+      removeFiles: files => { for (const f of files) try { fileFor(f.id).delete(); } catch { /* already gone */ } } });
     return { pool, routes, db };
   })();
   return ready;

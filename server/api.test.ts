@@ -3,7 +3,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import mysql from 'mysql2/promise';
 import type { AddressInfo } from 'node:net';
-import { rmSync } from 'node:fs';
+import { readdirSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 
 try { process.loadEnvFile(); } catch { /* env from host */ }
@@ -147,8 +147,12 @@ test('only a channel owner or workspace admin deletes an expense', async () => {
   await denied(tok.mem, 'DELETE', `/threads/${id}`);
   await denied(tok.acct, 'DELETE', `/threads/${id}`);
   await denied(tok.outsider, 'DELETE', `/threads/${id}`);
+  const att = await (await fetch(`${base}/threads/${id}/attachments?name=gone.png`, { method: 'POST', headers: { Authorization: `Bearer ${tok.mem}`, 'Content-Type': 'image/png' }, body: 'bytes' })).json();
+  const stored = readdirSync(`${process.env.UPLOAD_DIR}/${ch}/${id}`).filter(f => f.startsWith(att.id));
+  assert.equal(stored.length, 1);
   await ok(tok.head, 'DELETE', `/threads/${id}`);
   await denied(tok.head, 'GET', `/threads/${id}`);
+  assert.equal(readdirSync(`${process.env.UPLOAD_DIR}/${ch}/${id}`).length, 0); // the receipt file is gone too
 });
 
 let tokX = ''; // one extra account for the security tests (signup is rate limited)
@@ -542,6 +546,20 @@ test('security audit regressions: delegation revoke, scoped duplicate notice, fo
   const foreign = (await ok(tok.head, 'GET', `/workspaces/${ws}/categories`))[0].id;
   await denied(tok.head, 'POST', `/channels/${c}/threads`, { title: 'x', amount: 1, category_id: foreign });
   await denied(tok.head, 'POST', `/workspaces/${w}/budgets`, { scope: 'category', target: foreign, amount: 1 });
+});
+
+test('channel counts cover every visible expense and what waits on me', async () => {
+  const w = (await ok(tok.head, 'POST', '/workspaces', { name: 'Counts' })).id;
+  const c = (await ok(tok.head, 'POST', `/workspaces/${w}/channels`, { name: 'K' })).id;
+  await ok(tok.head, 'POST', `/channels/${c}/members`, { email: 'mem@x.com', role: 'member' });
+  for (let i = 0; i < 35; i++) await ok(tok.mem, 'POST', `/channels/${c}/threads`, { title: `d${i}`, amount: 1 }); // more than one page
+  const sub = (await ok(tok.mem, 'POST', `/channels/${c}/threads`, { title: 's', amount: 1 })).id;
+  await ok(tok.mem, 'POST', `/threads/${sub}/transition`, { to: 'submitted' });
+  const mine = await ok(tok.mem, 'GET', `/channels/${c}/counts`), theirs = await ok(tok.head, 'GET', `/channels/${c}/counts`);
+  assert.equal(mine.you, 35);           // my drafts to finish
+  assert.equal(theirs.to_review, 1);    // the owner reviews the submitted one
+  assert.equal(theirs.open, 36);
+  await denied(tok.outsider, 'GET', `/channels/${c}/counts`);
 });
 
 test('security audit regression: login limit counts every spelling of the path (runs last)', async () => {

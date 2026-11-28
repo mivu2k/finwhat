@@ -602,7 +602,8 @@ export const REPORTS: Record<string, { title: string; statuses: string[]; advanc
 type LineItemRow = { qty: number; amount: number; category_id?: string | null };
 export type Ctx = { uid: string; params: Record<string, string>; query: Record<string, any>; body: any };
 export type Route = { m: 'GET' | 'POST' | 'PATCH' | 'DELETE'; p: string; h: (req: Ctx) => Promise<unknown> };
-export type CoreEnv = { ai: (workspaceId: string) => Promise<{ transcribe: boolean; extract: boolean }>; fileUrl: (req: Ctx, attachmentId: string) => string };
+export type CoreEnv = { ai: (workspaceId: string) => Promise<{ transcribe: boolean; extract: boolean }>; fileUrl: (req: Ctx, attachmentId: string) => string;
+  /** best effort: remove stored files after their records are deleted */ removeFiles?: (a: { id: string; storage_path: string }[]) => void };
 
 export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
   const base = (req: Ctx) => req;
@@ -687,7 +688,8 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
       FROM channels c JOIN workspaces w ON w.id = c.workspace_id WHERE c.id = ?`, [req.params.id]);
     const subchannels = await rows(pool, 'SELECT c.id, c.name FROM channels c JOIN channel_members m ON m.channel_id = c.id AND m.user_id = ? WHERE c.parent_id = ? ORDER BY c.name', [req.uid, req.params.id]);
     const mine = await one(pool, 'SELECT record_scope FROM channel_members WHERE channel_id = ? AND user_id = ?', [req.params.id, req.uid]);
-    return { ...ch, my_scope: isApprover(role) ? 'all' : mine?.record_scope ?? 'all', subchannels, block_new_advance: !!ch.block_new_advance, approval_required: !!ch.approval_required, my_role: role, ai: await env.ai(ch.workspace_id) };
+    const can_delete = role === 'owner' || (await wsRole(pool, req.uid, ch.workspace_id)) === 'admin';
+    return { ...ch, can_delete, my_scope: isApprover(role) ? 'all' : mine?.record_scope ?? 'all', subchannels, block_new_advance: !!ch.block_new_advance, approval_required: !!ch.approval_required, my_role: role, ai: await env.ai(ch.workspace_id) };
   } },
   { m: 'PATCH', p: '/channels/:id', h: async req => {
     const id = req.params.id as string;
@@ -740,6 +742,21 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
     return list.map(({ preview_att: p, ...t }) => ({ ...t,
       preview: p ? { type: p.type, mime: p.mime, url: signedFileUrl(base(req), p.id) } : null,
       transcript: t.transcript ? String(t.transcript).replace(/^[^:]*:\s*/, '') : null }));
+  } },
+  // filter-chip counts over every visible expense in the channel, not just the loaded page
+  { m: 'GET', p: '/channels/:id/counts', h: async req => {
+    const role = await channelRole(pool, req.uid, req.params.id as string);
+    if (!role) fail(404, 'channel not found');
+    const appr = isApprover(role) ? 1 : 0;
+    const r = await one(pool, `SELECT
+        SUM(CASE WHEN (? = 1 AND t.created_by <> ? AND t.status IN ('submitted','under_review')) OR (t.created_by = ? AND t.status IN ('draft','needs_info')) THEN 1 ELSE 0 END) AS you,
+        SUM(CASE WHEN ? = 1 AND t.created_by <> ? AND t.status IN ('submitted','under_review') THEN 1 ELSE 0 END) AS to_review,
+        SUM(CASE WHEN t.status IN ('draft','submitted','under_review','needs_info','approved','unpaid') THEN 1 ELSE 0 END) AS open,
+        SUM(CASE WHEN t.status IN ('submitted','under_review') THEN 1 ELSE 0 END) AS pending,
+        SUM(CASE WHEN t.status IN ('approved','unpaid') THEN 1 ELSE 0 END) AS unpaid,
+        SUM(CASE WHEN t.status IN ('paid','closed','rejected') THEN 1 ELSE 0 END) AS done
+      FROM threads t WHERE t.channel_id = ? AND ${visibleSql()}`, [appr, req.uid, req.uid, appr, req.uid, req.params.id, req.uid]);
+    return Object.fromEntries(Object.entries(r ?? {}).map(([k, v]) => [k, Number(v) || 0]));
   } },
   { m: 'POST', p: '/channels/:id/threads', h: async req => ({ id: await createThread(pool, req.uid, req.params.id as string, req.body) }) },
   { m: 'GET', p: '/threads/:id', h: async req => {
@@ -910,17 +927,18 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
   { m: 'POST', p: '/threads/:id/settlements', h: async req => addSettlement(pool, req.uid, req.params.id, req.body) },
   { m: 'DELETE', p: '/threads/:id', h: async req => {
     // Only a channel owner or a workspace admin; the audit log keeps the full deleted record.
-    const id = req.params.id as string;
+    const id = req.params.id as string, gone: { id: string; storage_path: string }[] = [];
     await tx(pool, async c => {
       const t = await one(c, 'SELECT t.*, ch.workspace_id FROM threads t JOIN channels ch ON ch.id = t.channel_id WHERE t.id = ?', [id]);
-      if (!t || !(await channelRole(c, req.uid, t.channel_id))) fail(404, 'thread not found');
-      if ((await realRole(c, req.uid, t.channel_id)) !== 'owner' && (await wsRole(c, req.uid, t.workspace_id)) !== 'admin')
-        fail(403, 'only a channel owner or workspace admin can delete an expense');
-      // ponytail: uploaded files stay on disk (rows cascade away); sweep orphans in a cleanup job if storage matters
+      const admin = t && (await wsRole(c, req.uid, t.workspace_id)) === 'admin';
+      if (!t || (!admin && !(await channelRole(c, req.uid, t.channel_id)))) fail(404, 'thread not found');
+      if (!admin && (await realRole(c, req.uid, t.channel_id)) !== 'owner') fail(403, 'only a channel owner or workspace admin can delete an expense');
+      gone.push(...await rows(c, 'SELECT id, storage_path FROM attachments WHERE thread_id = ?', [id]));
       await c.query('DELETE FROM ledger_entries WHERE thread_id = ?', [id]);
       await c.query('DELETE FROM threads WHERE id = ?', [id]);
       await audit(c, req.uid, t.channel_id, 'threads', id, 'DELETE', t, null);
     });
+    env.removeFiles?.(gone); // after commit: a rolled-back delete keeps its files
   } },
   { m: 'DELETE', p: '/threads/:id/settlements/:sid', h: async req => removeSettlement(pool, req.uid, req.params.id, req.params.sid) },
   { m: 'POST', p: '/threads/:id/payments', h: async req => addPayment(pool, req.uid, req.params.id as string, req.body) },

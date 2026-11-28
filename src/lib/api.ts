@@ -185,6 +185,7 @@ export type Channel = {
   parent_id?: string | null; subchannels?: { id: string; name: string }[];
   id: string; workspace_id: string; name: string; approval_required: boolean; owner_approval_limit: number | null; receipt_required_above: number | null; block_new_advance: boolean;
   base_currency: string; my_role: Role; ai: { transcribe: boolean; extract: boolean };
+  can_delete?: boolean;
 };
 export type Member = { user_id: string; role: Role; monthly_limit?: number | null; record_scope?: 'all' | 'own' | 'selected'; profile: { full_name: string | null; email: string | null } };
 

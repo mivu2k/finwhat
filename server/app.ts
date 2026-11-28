@@ -2,7 +2,7 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import mysql, { type Pool } from 'mysql2/promise';
 import { createHmac, randomBytes, scryptSync, timingSafeEqual, randomUUID, createHash, randomInt, createCipheriv, createDecipheriv } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { assertAiAddress, envAiConfig, testExtract, transcribe, extract, type AiConfig } from './ai.ts';
 import { exportRoutes } from './export.ts';
@@ -361,7 +361,8 @@ export function createApp(pool: Pool) {
   }));
 
   // every database-only route lives in core.ts (shared with the phone's offline mode); mount them behind auth
-  for (const route of coreRoutes(pool, { ai: async w => { const c = await aiConfig(w); return { extract: c.extract.provider !== 'none', transcribe: c.transcribe.provider !== 'none' }; }, fileUrl: (ctx, id) => signedFileUrl((ctx as Ctx & { base: string }).base, id) })) {
+  for (const route of coreRoutes(pool, { ai: async w => { const c = await aiConfig(w); return { extract: c.extract.provider !== 'none', transcribe: c.transcribe.provider !== 'none' }; }, fileUrl: (ctx, id) => signedFileUrl((ctx as Ctx & { base: string }).base, id),
+    removeFiles: files => { for (const f of files) rmSync(join(UPLOADS, f.storage_path), { force: true }); } })) {
     const handler = r(async req => route.h({ uid: req.uid, params: req.params as Record<string, string>, query: req.query as Record<string, any>,
       body: req.body, base: base(req) } as Ctx));
     app[route.m.toLowerCase() as 'get' | 'post' | 'patch' | 'delete'](route.p, auth, json, handler);

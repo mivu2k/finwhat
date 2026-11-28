@@ -55,7 +55,9 @@ export default function ChannelThreads() {
     setDone(page.length < PAGE);
   }, [id]);
   // ponytail: list refreshes on focus; add polling/WebSocket push if live channel updates matter.
-  useFocusEffect(useCallback(() => { fetchPage(0); }, [fetchPage]));
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const loadCounts = useCallback(() => { api<Record<string, number>>('GET', `/channels/${id}/counts`).then(setCounts).catch(() => {}); }, [id]);
+  useFocusEffect(useCallback(() => { fetchPage(0); loadCounts(); }, [fetchPage, loadCounts]));
 
   /** Photo/PDF capture: thread is created as a Draft, files attached, then "Convert to form" runs inside the thread. */
   async function capture(source: 'camera' | 'gallery' | 'file') {
@@ -87,11 +89,10 @@ export default function ChannelThreads() {
   const needsMe = (r: Thread) => (isApprover(role) && r.created_by !== uid && ['submitted', 'under_review'].includes(r.status))
     || (r.created_by === uid && ['draft', 'needs_info'].includes(r.status));
   const match = (f: (typeof FILTERS)[number], r: Thread) => (f.id === 'you' ? needsMe(r) : f.statuses.includes(r.status));
-  // ponytail: counts cover the loaded pages only (30 at a time); move to a server count if channels get long
   const shown = filter ? rows.filter(r => match(FILTERS.find(f => f.id === filter)!, r)) : rows;
-  const mine = rows.filter(needsMe);
-  const toReview = mine.filter(r => r.created_by !== uid).length, toFix = mine.length - toReview;
-  const chipOptions = FILTERS.map(f => { const n = rows.filter(r => match(f, r)).length; return { id: f.id, name: n ? `${f.name} · ${n}` : f.name }; });
+  // counts come from the server (every visible expense); the loaded page only decides what is shown
+  const toReview = counts.to_review ?? 0, toFix = (counts.you ?? 0) - toReview, mineCount = counts.you ?? 0;
+  const chipOptions = FILTERS.map(f => { const n = counts[f.id] ?? 0; return { id: f.id, name: n ? `${f.name} · ${n}` : f.name }; });
   const canCreate = role && role !== 'viewer';
   return (
     <Screen>
@@ -101,7 +102,7 @@ export default function ChannelThreads() {
           <IconButton name="ellipsis-vertical" label="More" onPress={() => setMenu(true)} />
         </View>) }} />
       <View style={{ paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderColor: t.border, backgroundColor: t.card }}>
-        {mine.length > 0 && filter !== 'you' && (
+        {mineCount > 0 && filter !== 'you' && (
           <Pressable accessibilityRole="button" onPress={() => setFilter('you')}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, marginBottom: 10, borderRadius: 12,
               backgroundColor: pressed ? t.surface : t.warnSoft })}>

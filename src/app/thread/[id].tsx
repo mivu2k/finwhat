@@ -408,8 +408,8 @@ export default function ThreadScreen() {
           <Text style={{ color: t.text, fontWeight: '800', fontSize: 16 }} numberOfLines={1}>{title}</Text>
           <Text style={{ color: t.muted, fontSize: 12 }}>{channel ? `#${channel.name} · ` : ''}{replies} {replies === 1 ? 'reply' : 'replies'}</Text>
         </View>),
-        // owners only in the app; the server also lets workspace admins
-        headerRight: role === 'owner' ? () => <IconButton name="trash-outline" label="Delete this expense" color={t.danger} onPress={remove} /> : undefined }} />
+        // channel owners and workspace admins
+        headerRight: channel?.can_delete ? () => <IconButton name="trash-outline" label="Delete this expense" color={t.danger} onPress={remove} /> : undefined }} />
       <BottomSheet visible={!!asking} onClose={() => setAsking(null)}>
         {asking && <>
           <Text accessibilityRole="header" style={{ color: t.text, fontSize: 18, fontWeight: '800' }}>
