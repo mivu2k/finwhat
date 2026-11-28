@@ -332,4 +332,5 @@ export const MIGRATIONS = [
     'ALTER TABLE users ADD COLUMN tokens_after BIGINT NULL',
     'ALTER TABLE users ADD COLUMN theme_mode VARCHAR(10) NULL',
     'ALTER TABLE users ADD COLUMN accent VARCHAR(20) NULL',
+    'ALTER TABLE channels ADD COLUMN item_routing JSON NULL',
 ];

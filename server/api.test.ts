@@ -560,6 +560,23 @@ test('a line item can be split into parts that add up to it', async () => {
   assert.ok(t.line_items[0].id !== t.line_items[1].id && t.line_items[0].split_from === mon);
 });
 
+test('line items are routed to the approver their rule names', async () => {
+  const w = (await ok(tok.head, 'POST', '/workspaces', { name: 'Route' })).id;
+  const c = (await ok(tok.head, 'POST', `/workspaces/${w}/channels`, { name: 'R' })).id;
+  await ok(tok.head, 'POST', `/channels/${c}/members`, { email: 'acct@x.com', role: 'approver' });
+  await ok(tok.head, 'POST', `/channels/${c}/members`, { email: 'mem@x.com', role: 'member' });
+  const acct = (await ok(tok.acct, 'GET', '/me')).id, mem = (await ok(tok.mem, 'GET', '/me')).id;
+  await denied(tok.acct, 'PATCH', `/channels/${c}/routing`, { rules: [{ min_amount: 1, approver_id: acct }] });   // owner only
+  await denied(tok.head, 'PATCH', `/channels/${c}/routing`, { rules: [{ min_amount: 1, approver_id: mem }] });    // not an approver
+  await ok(tok.head, 'PATCH', `/channels/${c}/routing`, { rules: [{ min_amount: 50000, approver_id: acct }] });
+  const { id } = await ok(tok.mem, 'POST', `/channels/${c}/threads`, { title: 'Kit', line_items: [{ description: 'Laptop', amount: 60000 }, { description: 'Mouse', amount: 50 }] });
+  await ok(tok.mem, 'POST', `/threads/${id}/transition`, { to: 'submitted' });
+  const [laptop, mouse] = (await ok(tok.mem, 'GET', `/threads/${id}`)).line_items;
+  assert.deepEqual([laptop.approver_id, mouse.approver_id ?? null], [acct, null]);
+  await ok(tok.acct, 'POST', `/threads/${id}/items/${laptop.id}/decision`, { status: 'approved' });  // the routed approver
+  await ok(tok.head, 'POST', `/threads/${id}/items/${mouse.id}/decision`, { status: 'approved' });   // unrouted: any approver
+});
+
 test('appearance is saved with the profile', async () => {
   assert.equal((await ok(tok.view, 'GET', '/me')).theme_mode, 'system');
   await ok(tok.view, 'PATCH', '/me/appearance', { theme_mode: 'dark', accent: 'violet' });

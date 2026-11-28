@@ -155,10 +155,22 @@ function keepDecisions(next: string, prev: unknown, out: Record<string, unknown>
   const old = new Map(parseItems(prev).map(i => [i.id, i]));
   const items = parseItems(next).map(i => {
     const o = old.get(i.id);
-    return o && o.amount === i.amount && o.qty === i.qty ? { ...i, status: o.status ?? 'pending', reason: o.reason ?? null, decided_by: o.decided_by ?? null } : i;
+    const route = o ? { approver_id: (o as any).approver_id ?? null, route_rule: (o as any).route_rule ?? null } : {}; // routing stays with the item
+    return o && o.amount === i.amount && o.qty === i.qty ? { ...i, ...route, status: o.status ?? 'pending', reason: o.reason ?? null, decided_by: o.decided_by ?? null } : { ...i, ...route };
   });
   out.amount = itemsTotal(items);
   return JSON.stringify(items);
+}
+
+/** Routing rules (channel.item_routing): the first rule an item matches decides who approves it.
+ *  [{ min_amount?: number, category_id?: string, approver_id: string }] — e.g. items over 50,000 go to finance. */
+export type RouteRule = { min_amount?: number | null; category_id?: string | null; approver_id: string };
+export function routeItems(items: (Item & { category_id?: string | null })[], rules: RouteRule[] | null) {
+  for (const i of items) {
+    const n = (rules ?? []).findIndex(r => (r.min_amount == null || i.qty * i.amount >= Number(r.min_amount)) && (!r.category_id || r.category_id === i.category_id));
+    Object.assign(i, n < 0 ? { approver_id: null, route_rule: null } : { approver_id: rules![n].approver_id, route_rule: n });
+  }
+  return items;
 }
 
 /** Split one line item into parts (e.g. 320 = 200 hardware + 120 warranty). Parts must add up to the item; each is decided on its own. */
@@ -178,7 +190,8 @@ export async function splitItem(pool: Pool, uid: string, threadId: string, itemI
       const description = String(p?.description ?? '').trim().slice(0, 200), amount = Math.round(Number(p?.amount) * 100) / 100;
       if (!description) fail(400, 'every part needs a description');
       if (!(amount > 0)) fail(400, `bad amount for "${description}"`);
-      return { id: randomUUID(), description, qty: 1, amount, category_id: p?.category_id ? String(p.category_id) : orig.category_id ?? null, status: 'pending' as ItemStatus, split_from: orig.id };
+      return { id: randomUUID(), description, qty: 1, amount, category_id: p?.category_id ? String(p.category_id) : orig.category_id ?? null, status: 'pending' as ItemStatus, split_from: orig.id,
+        approver_id: (orig as any).approver_id ?? null, route_rule: (orig as any).route_rule ?? null };
     });
     const whole = Math.round(orig.qty * orig.amount * 100) / 100, sum = Math.round(parts.reduce((s, p) => s + p.amount, 0) * 100) / 100;
     if (sum !== whole) fail(400, `the parts add up to ${sum.toFixed(2)}, but the item is ${whole.toFixed(2)}`);
@@ -204,6 +217,8 @@ export async function decideItem(pool: Pool, uid: string, threadId: string, item
     if (!['submitted', 'under_review'].includes(t.status)) fail(400, 'line items can be decided only while the expense is under review');
     const items = parseItems(t.line_items);
     const it = items.find(i => i.id === itemId) ?? fail(404, 'line item not found');
+    const routedTo = (it as any).approver_id as string | null | undefined;
+    if (routedTo && routedTo !== uid && role !== 'owner') fail(403, 'this item is routed to another approver');
     const prev = it.status ?? 'pending';
     Object.assign(it, { status, reason: reason?.trim() || null, decided_by: status === 'pending' ? null : uid });
     const amount = itemsTotal(items);
@@ -503,6 +518,14 @@ export async function transition(pool: Pool, uid: string, threadId: string, to: 
     }
     const ch = await one(c, `SELECT c.*, w.base_currency FROM channels c JOIN workspaces w ON w.id = c.workspace_id WHERE c.id = ?`, [t.channel_id]);
     if (to === 'submitted') await submitRules(c, t, ch);
+    if (to === 'submitted' && t.line_items) {
+      const rules = typeof ch.item_routing === 'string' ? JSON.parse(ch.item_routing) : ch.item_routing;
+      const items = routeItems(parseItems(t.line_items) as any, rules);
+      await c.query('UPDATE threads SET line_items = ? WHERE id = ?', [JSON.stringify(items), threadId]);
+      t.line_items = JSON.stringify(items);
+      const routed = [...new Set(items.map((i: any) => i.approver_id).filter((u: string | null) => u && u !== uid))] as string[];
+      if (routed.length) await notify(c, routed, uid, threadId, 'approval_request', `${await userName(c, uid)} sent you line items to approve on ${t.title ?? t.vendor ?? 'an expense'}`);
+    }
     if (to === 'submitted' && !ch.approval_required) to = 'approved';
     if (to === 'approved' && t.currency !== ch.base_currency && !(Number(t.fx_rate) > 0))
       fail(400, `set the exchange rate ${t.currency} → ${ch.base_currency} before approving`);
@@ -722,7 +745,7 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
   { m: 'GET', p: '/channels/:id', h: async req => {
     const role = await channelRole(pool, req.uid, req.params.id as string);
     if (!role) fail(404, 'channel not found');
-    const ch = await one(pool, `SELECT c.id, c.workspace_id, c.parent_id, c.name, c.approval_required, c.owner_approval_limit, c.receipt_required_above, c.block_new_advance, w.base_currency
+    const ch = await one(pool, `SELECT c.id, c.workspace_id, c.parent_id, c.name, c.approval_required, c.owner_approval_limit, c.receipt_required_above, c.block_new_advance, c.item_routing, w.base_currency
       FROM channels c JOIN workspaces w ON w.id = c.workspace_id WHERE c.id = ?`, [req.params.id]);
     const subchannels = await rows(pool, 'SELECT c.id, c.name FROM channels c JOIN channel_members m ON m.channel_id = c.id AND m.user_id = ? WHERE c.parent_id = ? ORDER BY c.name', [req.uid, req.params.id]);
     const mine = await one(pool, 'SELECT record_scope FROM channel_members WHERE channel_id = ? AND user_id = ?', [req.params.id, req.uid]);
@@ -741,6 +764,24 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
     await pool.query('UPDATE channels SET name = ?, approval_required = ?, owner_approval_limit = ?, receipt_required_above = ?, block_new_advance = ? WHERE id = ?',
       [name, req.body.approval_required !== false, limit, receipt, !!req.body.block_new_advance, id]);
     await audit(pool, req.uid, id, 'channels', id, 'UPDATE', null, { name, approval_required: req.body.approval_required !== false, owner_approval_limit: limit });
+  } },
+  { m: 'PATCH', p: '/channels/:id/routing', h: async req => {
+    const id = req.params.id as string;
+    if ((await channelRole(pool, req.uid, id)) !== 'owner') fail(403, 'only the owner can change routing');
+    const raw = req.body?.rules;
+    if (!Array.isArray(raw) || raw.length > 20) fail(400, 'rules must be a list of at most 20');
+    const rules: RouteRule[] = [];
+    for (const r of raw as any[]) {
+      const min = r?.min_amount === '' || r?.min_amount == null ? null : Number(r.min_amount);
+      if (min != null && !(min >= 0)) fail(400, 'bad amount in a rule');
+      const cat = r?.category_id ? String(r.category_id) : null;
+      if (min == null && !cat) fail(400, 'each rule needs an amount or a category');
+      if (cat && !(await one(pool, 'SELECT 1 AS y FROM categories k JOIN channels ch ON ch.workspace_id = k.workspace_id WHERE k.id = ? AND ch.id = ?', [cat, id]))) fail(400, 'unknown category');
+      if (!isApprover(await realRole(pool, String(r?.approver_id ?? ''), id))) fail(400, 'items can only be routed to an approver or owner of this channel');
+      rules.push({ min_amount: min, category_id: cat, approver_id: String(r.approver_id) });
+    }
+    await pool.query('UPDATE channels SET item_routing = ? WHERE id = ?', [JSON.stringify(rules), id]);
+    await audit(pool, req.uid, id, 'channels', id, 'ROUTING', null, { rules });
   } },
   { m: 'GET', p: '/channels/:id/members', h: async req => {
     if (!(await channelRole(pool, req.uid, req.params.id as string))) fail(404, 'channel not found');

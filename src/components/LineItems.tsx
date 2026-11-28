@@ -43,9 +43,13 @@ function Rollup({ items, currency }: { items: LineItem[]; currency: string }) {
   );
 }
 
-export function LineItems({ thread, msgs, canDecide, canChat, canSplit, onChanged }: {
+export function LineItems({ thread, msgs, canDecide: canDecideAny, canChat, canSplit, onChanged, names = {}, uid, isOwner }: {
   thread: Thread; msgs: Message[]; canDecide: boolean; canChat: boolean; canSplit?: boolean; onChanged: () => void;
+  names?: Record<string, string>; uid?: string; isOwner?: boolean;
 }) {
+  // an item routed to a named approver is theirs to decide (the owner can always step in)
+  const routedName = (i: LineItem) => (i.approver_id ? (i.approver_id === uid ? 'you' : names[i.approver_id] ?? 'another approver') : null);
+  const mayDecide = (i: LineItem) => canDecideAny && (!i.approver_id || i.approver_id === uid || !!isOwner);
   const t = useTheme();
   const items = thread.line_items ?? [];
   const [open, setOpen] = useState<string | null>(null);
@@ -53,6 +57,7 @@ export function LineItems({ thread, msgs, canDecide, canChat, canSplit, onChange
   const [busy, setBusy] = useState(false);
   const [parts, setParts] = useState<{ description: string; amount: string }[] | null>(null); // split editor
   const item = items.find(i => i.id === open);
+  const canDecide = !!item && mayDecide(item);
   const chat = msgs.filter(m => m.item_id && m.item_id === open);
   const hasIds = items.every(i => i.id);
 
@@ -97,6 +102,7 @@ export function LineItems({ thread, msgs, canDecide, canChat, canSplit, onChange
               <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <ItemPill status={statusOf(i)} />
                 {i.category_name ? <Text style={{ color: t.muted, fontSize: 12 }}>{i.category_name}</Text> : null}
+                {routedName(i) && <Text style={{ color: t.muted, fontSize: 12 }}><Ionicons name="person-outline" size={11} /> {routedName(i)}</Text>}
                 {count > 0 && <Text style={{ color: t.muted, fontSize: 12 }}><Ionicons name="chatbubble-outline" size={11} /> {count}</Text>}
               </View>
               {i.reason ? <Text style={{ color: t.muted, fontSize: 12 }} numberOfLines={2}>{i.reason}</Text> : null}
@@ -121,6 +127,7 @@ export function LineItems({ thread, msgs, canDecide, canChat, canSplit, onChange
             <Text style={{ color: t.text, fontSize: 18, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{money(item.qty * item.amount, thread.currency)}</Text>
           </View>
           {item.reason ? <Text style={{ color: t.muted }}>Reason: {item.reason}</Text> : null}
+          {routedName(item) && <Text style={{ color: t.muted }}>Routed to {routedName(item)} by the channel’s routing rules.</Text>}
           {parts && (() => {
             const whole = item.qty * item.amount, left = Math.round((whole - parts.reduce((a, p) => a + (Number(p.amount.replace(/,/g, '')) || 0), 0)) * 100) / 100;
             const ok = parts.every(p => p.description.trim() && Number(p.amount) > 0) && left === 0;

@@ -174,7 +174,7 @@ export type Thread = {
 };
 export type Settlement = { id: string; kind: 'expense' | 'returned' | 'reimbursed'; review_status: 'pending' | 'accepted' | 'rejected'; review_note: string | null; created_by: string; description: string; amount: number; spent_on: string; by_name: string; attachment_id: string | null; attachment: { url: string; mime: string } | null };
 export type ItemStatus = 'pending' | 'approved' | 'rejected' | 'needs_info';
-export type LineItem = { id?: string; status?: ItemStatus; reason?: string | null; split_from?: string; description: string; qty: number; amount: number; category_id?: string | null; category_name?: string | null }; // amount = unit price
+export type LineItem = { id?: string; status?: ItemStatus; reason?: string | null; split_from?: string; approver_id?: string | null; description: string; qty: number; amount: number; category_id?: string | null; category_name?: string | null }; // amount = unit price
 export type Message = {
   id: string; author_id: string | null; type: 'text' | 'system' | 'image' | 'voice' | 'file'; body: string | null; created_at: string; attachment_id?: string | null;
   author: { full_name: string | null } | null; attachment: { url: string; mime: string } | null; item_id?: string | null;
@@ -185,7 +185,7 @@ export type Channel = {
   parent_id?: string | null; subchannels?: { id: string; name: string }[];
   id: string; workspace_id: string; name: string; approval_required: boolean; owner_approval_limit: number | null; receipt_required_above: number | null; block_new_advance: boolean;
   base_currency: string; my_role: Role; ai: { transcribe: boolean; extract: boolean };
-  can_delete?: boolean;
+  can_delete?: boolean; item_routing?: { min_amount?: number | null; category_id?: string | null; approver_id: string }[] | null;
 };
 export type Member = { user_id: string; role: Role; monthly_limit?: number | null; record_scope?: 'all' | 'own' | 'selected'; profile: { full_name: string | null; email: string | null } };
 

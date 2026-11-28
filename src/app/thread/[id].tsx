@@ -321,7 +321,7 @@ export default function ThreadScreen() {
             </View>
           )}
           {!!thread.line_items?.length && (
-            <LineItems thread={thread} msgs={msgs} onChanged={refresh} canSplit={editable && !['approved', 'unpaid', 'paid'].includes(thread.status)} canChat={canComment(role) && thread.status !== 'closed'}
+            <LineItems thread={thread} msgs={msgs} onChanged={refresh} uid={uid} isOwner={role === 'owner'} names={Object.fromEntries(members.map(m => [m.id, m.name || m.email]))} canSplit={editable && !['approved', 'unpaid', 'paid'].includes(thread.status)} canChat={canComment(role) && thread.status !== 'closed'}
               canDecide={isApprover(role) && !isAuthor && ['submitted', 'under_review'].includes(thread.status)} />
           )}
           {thread.notes ? <Text style={{ color: t.text, fontSize: 15, lineHeight: 22 }}>{thread.notes}</Text> : null}

@@ -4,7 +4,7 @@ const NOW = `strftime('%Y-%m-%d %H:%M:%f','now')`;
 const UUID = `(lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(2))||'-'||hex(randomblob(6))))`;
 // columns whose values are JSON (built with JSON_OBJECT or stored as JSON); mysql2 parses these itself
 const JSON_COLS = new Set(['data', 'author', 'holder', 'category', 'reply', 'preview_att', 'last_reply', 'profile', 'channel', 'payer', 'last',
-  'line_items', 'fields', 'mentions', 'reactions', 'old_row', 'new_row']);
+  'line_items', 'fields', 'mentions', 'reactions', 'old_row', 'new_row', 'item_routing']);
 
 /** CONCAT(a, b, c) → (a || b || c), respecting nested parentheses and quotes. */
 function concat(sql: string) {
