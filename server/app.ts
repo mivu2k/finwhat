@@ -4,7 +4,7 @@ import mysql, { type Pool } from 'mysql2/promise';
 import { createHmac, randomBytes, scryptSync, timingSafeEqual, randomUUID, createHash, randomInt, createCipheriv, createDecipheriv } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { envAiConfig, testExtract, transcribe, extract, type AiConfig } from './ai.ts';
+import { assertAiAddress, envAiConfig, testExtract, transcribe, extract, type AiConfig } from './ai.ts';
 import { exportRoutes } from './export.ts';
 import { SCHEMA, MIGRATIONS } from './schema.ts';
 import { canEditFields, canComment } from '../src/lib/workflow.ts';
@@ -91,9 +91,10 @@ type AuthedReq = Request & { uid: string };
 
 // ponytail: in-memory rate limit, per process; move to Redis when running >1 instance.
 const hits = new Map<string, { n: number; reset: number }>();
-function rateLimit(max: number, windowMs: number) {
+// keyed by a fixed route name, not req.path: Express matches /AUTH/LOGIN and /auth/login/ to the same route
+function rateLimit(name: string, max: number, windowMs: number) {
   return (req: Request, _res: Response, next: NextFunction) => {
-    const k = `${req.ip}:${req.path}`; const now = Date.now();
+    const k = `${req.ip}:${name}`; const now = Date.now();
     const h = hits.get(k);
     if (!h || h.reset < now) hits.set(k, { n: 1, reset: now + windowMs });
     else if (++h.n > max) return next(new HttpError(429, 'too many attempts, try again later'));
@@ -135,7 +136,7 @@ export function createApp(pool: Pool) {
     async (req: Request, res: Response) => { const out = await fn(req as AuthedReq, res); if (!res.headersSent) res.json(out ?? { ok: true }); };
 
   // auth
-  app.post('/auth/signup', rateLimit(10, 15 * 60e3), json, r(async req => {
+  app.post('/auth/signup', rateLimit('signup', 10, 15 * 60e3), json, r(async req => {
     const email = String(req.body.email ?? '').trim().toLowerCase();
     const password = String(req.body.password ?? '');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail(400, 'valid email required');
@@ -146,7 +147,7 @@ export function createApp(pool: Pool) {
       [id, email, hashPassword(password), String(req.body.full_name ?? '').trim() || email.split('@')[0]]);
     return { token: signToken(id), user: userOut(await one(pool, 'SELECT * FROM users WHERE id = ?', [id])) };
   }));
-  app.post('/auth/login', rateLimit(20, 15 * 60e3), json, r(async req => {
+  app.post('/auth/login', rateLimit('login', 20, 15 * 60e3), json, r(async req => {
     const u = await one(pool, 'SELECT * FROM users WHERE email = ?', [String(req.body.email ?? '').trim().toLowerCase()]);
     if (!u || !checkPassword(String(req.body.password ?? ''), u.password_hash)) fail(401, 'wrong email or password');
     return { token: signToken(u.id), user: userOut(u) };
@@ -247,7 +248,7 @@ export function createApp(pool: Pool) {
   }));
   // password reset: a 6-digit code by email (printed to the server log until SMTP_URL is set)
   const codeHash = (uid: string, code: string) => hmac(`reset:${uid}:${code}`);
-  app.post('/auth/forgot', rateLimit(5, 15 * 60e3), json, r(async req => {
+  app.post('/auth/forgot', rateLimit('forgot', 5, 15 * 60e3), json, r(async req => {
     const email = String(req.body.email ?? '').trim().toLowerCase();
     const u = await one(pool, 'SELECT id FROM users WHERE email = ?', [email]);
     if (u) {
@@ -262,7 +263,7 @@ export function createApp(pool: Pool) {
     }
     return { ok: true }; // same answer either way: don't reveal who has an account
   }));
-  app.post('/auth/reset', rateLimit(10, 15 * 60e3), json, r(async req => {
+  app.post('/auth/reset', rateLimit('reset', 10, 15 * 60e3), json, r(async req => {
     const u = await one(pool, 'SELECT id FROM users WHERE email = ?', [String(req.body.email ?? '').trim().toLowerCase()]);
     const row = u ? await one(pool, 'SELECT * FROM password_resets WHERE user_id = ?', [u.id]) : null;
     const good = row && Number(row.expires_at) > Date.now() && row.attempts < 5 && safeEq(row.code_hash, codeHash(u.id, String(req.body.code ?? '').trim()));
@@ -315,11 +316,11 @@ export function createApp(pool: Pool) {
     const pub = (x: AiConfig['extract']) => ({ provider: x.provider, url: x.url ?? '', model: x.model ?? '', has_key: !!x.key });
     return { extract: pub(c.extract), transcribe: pub(c.transcribe), from_env: !(await one(pool, 'SELECT 1 AS y FROM ai_settings WHERE workspace_id = ?', [req.params.id])) };
   }));
-  const cleanAi = (x: any, kinds: string[]) => {
+  const cleanAi = async (x: any, kinds: string[]) => {
     const provider = kinds.includes(x?.provider) ? x.provider : 'none';
     const url = String(x?.url ?? '').trim().slice(0, 300) || null, model = String(x?.model ?? '').trim().slice(0, 120) || null;
     if (url && !/^https?:\/\/\S+$/.test(url)) fail(400, 'the address must start with http:// or https://');
-    if (url && /^https?:\/\/(\[?(169\.254\.|fd00:ec2|metadata\.google))/i.test(url)) fail(400, 'that address is not allowed');
+    if (url) await assertAiAddress(url).catch(e => fail(400, (e as Error).message));
     if (provider === 'openai' && !url && !x?.key && !x?.has_key) fail(400, 'give the server address, or an API key for OpenAI');
     return { provider, url, model, key: String(x?.key ?? '').trim() };
   };
@@ -329,7 +330,7 @@ export function createApp(pool: Pool) {
     // workspace admin typed (anyone can create a workspace, so that would hand the operator's key to any server)
     const saved = await one(pool, 'SELECT extract_key, transcribe_key FROM ai_settings WHERE workspace_id = ?', [wsId]);
     const old = { extract: { key: unseal(saved?.extract_key ?? null) }, transcribe: { key: unseal(saved?.transcribe_key ?? null) } };
-    const ex = cleanAi(body.extract, ['none', 'anthropic', 'openai']), tr = cleanAi(body.transcribe, ['none', 'openai', 'builtin']);
+    const ex = await cleanAi(body.extract, ['none', 'anthropic', 'openai']), tr = await cleanAi(body.transcribe, ['none', 'openai', 'builtin']);
     return { extract: { ...ex, key: body.extract?.clear_key ? null : ex.key || old.extract.key || null }, transcribe: { ...tr, key: body.transcribe?.clear_key ? null : tr.key || old.transcribe.key || null } };
   };
   app.put('/workspaces/:id/ai', auth, json, r(async req => {

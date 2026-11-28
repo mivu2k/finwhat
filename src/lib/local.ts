@@ -134,12 +134,15 @@ export async function restoreBackup(json: string) {
   try {
     for (const n of known) await db.execAsync(`DELETE FROM ${n}`);
     for (const n of known) for (const row of data.tables[n] ?? []) {
-      const cols = Object.keys(row).filter(c => c !== 'base_amount'); // computed by the database
+      // column names come from the file: only the table's real columns are used, never the file's text in SQL
+      const real = new Set((await db.getAllAsync<{ name: string }>(`PRAGMA table_info(${n})`, [])).map(c => c.name));
+      const cols = Object.keys(row).filter(c => c !== 'base_amount' && real.has(c)); // base_amount is computed by the database
       await db.runAsync(`INSERT INTO ${n} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`, cols.map(c => row[c]) as SQLite.SQLiteBindValue[]);
     }
     await db.execAsync('COMMIT');
   } catch (e) { await db.execAsync('ROLLBACK'); throw e; } finally { await db.execAsync('PRAGMA foreign_keys = ON'); }
-  for (const [id, b64] of Object.entries<string>(data.attachments ?? {})) fileFor(id).write(b64, { encoding: 'base64' });
+  // attachment ids become file names: only plain ids, never paths like ../x
+  for (const [id, b64] of Object.entries<string>(data.attachments ?? {})) if (/^[0-9a-f-]{36}$/i.test(id)) fileFor(id).write(b64, { encoding: 'base64' });
 }
 
 /** Offline reports: rows for the phone's PDF and spreadsheet (CSV). */

@@ -35,14 +35,17 @@ const realRole = async (db: Q, uid: string, channelId: string) =>
  * Owners, approvers and active delegates see all. Others by their record_scope: 'all', 'own' (made by or given to them),
  * or 'selected' (own plus the people assigned to them).
  */
+/** A delegation counts only while the person who gave it is still an approver or owner of that channel. */
+const activeDelegation = (ch: string, to: string) => `EXISTS (SELECT 1 FROM delegations vd JOIN channel_members fm ON fm.channel_id = vd.channel_id
+  AND fm.user_id = vd.from_user AND fm.role IN ('owner','approver') WHERE vd.channel_id = ${ch} AND vd.to_user = ${to} AND vd.until_date >= CURDATE())`;
 export const visibleSql = (a = 't') => `EXISTS (SELECT 1 FROM channel_members vm WHERE vm.channel_id = ${a}.channel_id AND vm.user_id = ? AND (
   vm.role IN ('owner','approver') OR vm.record_scope = 'all' OR ${a}.created_by = vm.user_id OR ${a}.assigned_to = vm.user_id
   OR (vm.record_scope = 'selected' AND EXISTS (SELECT 1 FROM scope_users su WHERE su.channel_id = vm.channel_id AND su.user_id = vm.user_id AND su.can_see IN (${a}.created_by, ${a}.assigned_to)))
-  OR EXISTS (SELECT 1 FROM delegations vd WHERE vd.channel_id = vm.channel_id AND vd.to_user = vm.user_id AND vd.until_date >= CURDATE())))`;
+  OR ${activeDelegation('vm.channel_id', 'vm.user_id')}))`;
 export const channelRole = async (db: Q, uid: string, channelId: string) => {
   const role = await realRole(db, uid, channelId);
   if (role !== 'member') return role;
-  const d = await one(db, 'SELECT 1 AS y FROM delegations WHERE channel_id = ? AND to_user = ? AND until_date >= CURDATE()', [channelId, uid]);
+  const d = await one(db, `SELECT 1 AS y FROM channels WHERE id = ? AND ${activeDelegation('channels.id', '?')}`, [channelId, uid]);
   return d ? ('approver' as Role) : role;
 };
 export const wsRole = async (db: Q, uid: string, wsId: string) =>
@@ -288,6 +291,8 @@ export async function createThread(pool: Pool, uid: string, channelId: string, b
   if (!role || role === 'viewer') fail(403, 'permission denied');
   const f = cleanFields(body);
   await assertItemCategories(pool, channelId, f.line_items);
+  if (f.category_id && !(await one(pool, `SELECT 1 AS y FROM categories k JOIN channels ch ON ch.workspace_id = k.workspace_id
+    WHERE k.id = ? AND ch.id = ?`, [f.category_id, channelId]))) fail(400, 'unknown category');
   const source = body.source_type ?? 'form';
   if (body.kind === 'advance') {
     f.kind = 'advance';
@@ -324,6 +329,19 @@ export async function updateThread(pool: Pool, uid: string, threadId: string, bo
     if (typeof f.line_items === 'string') f.line_items = keepDecisions(f.line_items, t.line_items, f);
     if (f.category_id && !(await one(c, `SELECT 1 FROM categories k JOIN channels ch ON ch.workspace_id = k.workspace_id
       WHERE k.id = ? AND ch.id = ?`, [f.category_id, t.channel_id]))) fail(400, 'unknown category');
+    // an approved amount is what was approved: changing the money after approval sends it back for review,
+    // so the owner limit, monthly limit and separation of duties run again on the new figure
+    const moneyChanged = ('amount' in f && Number(f.amount) !== Number(t.amount)) || ('currency' in f && f.currency !== t.currency)
+      || ('fx_rate' in f && Number(f.fx_rate ?? 0) !== Number(t.fx_rate ?? 0));
+    if (moneyChanged && t.kind !== 'advance' && ['approved', 'unpaid', 'paid'].includes(t.status)) {
+      if (Number((await one(c, 'SELECT COALESCE(SUM(amount),0) AS s FROM payments WHERE thread_id = ?', [threadId])).s) > 0)
+        fail(409, 'payments are already recorded on this expense, so its amount can no longer change');
+      f.status = 'under_review';
+      await c.query('DELETE FROM ledger_entries WHERE thread_id = ?', [threadId]);
+      await c.query('DELETE FROM approvals WHERE thread_id = ?', [threadId]);
+      await systemMessage(c, threadId, `${await userName(c, uid)} changed the amount after approval: back to review`);
+      await notify(c, await approverIds(c, t.channel_id), uid, threadId, 'approval_request', `Amount changed after approval: ${t.title ?? t.vendor ?? 'expense'} needs approving again`);
+    }
     await c.query(`UPDATE threads SET ${Object.keys(f).map(k => `${k} = ?`).join(', ')} WHERE id = ?`, [...Object.values(f), threadId]);
     // keep a posted ledger entry in step with approver edits
     // keep the ledger row in step with the edited expense (portable SQL: runs on MySQL and SQLite)
@@ -384,8 +402,8 @@ export async function budgetStatus(db: Q, workspaceId: string) {
     const col = b.scope === 'category' ? 'l.category_id' : b.scope === 'channel' ? 'l.channel_id' : 't.tag';
     const spent = Number((await one(db, `SELECT COALESCE(SUM(l.base_amount),0) AS s FROM ledger_entries l JOIN threads t ON t.id = l.thread_id
       WHERE l.workspace_id = ? AND ${col} = ? AND SUBSTR(l.entry_date, 1, 7) = ?`, [workspaceId, b.target, month])).s);
-    const label = b.scope === 'category' ? (await one(db, 'SELECT name FROM categories WHERE id = ?', [b.target]))?.name
-      : b.scope === 'channel' ? `#${(await one(db, 'SELECT name FROM channels WHERE id = ?', [b.target]))?.name}` : b.target;
+    const label = b.scope === 'category' ? (await one(db, 'SELECT name FROM categories WHERE id = ? AND workspace_id = ?', [b.target, workspaceId]))?.name
+      : b.scope === 'channel' ? `#${(await one(db, 'SELECT name FROM channels WHERE id = ? AND workspace_id = ?', [b.target, workspaceId]))?.name}` : b.target;
     out.push({ id: b.id, scope: b.scope, target: b.target, label: label ?? 'Removed', amount: Number(b.amount), spent });
   }
   return out;
@@ -697,6 +715,7 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
     if (!ROLES.includes(req.body.role)) fail(400, 'bad role');
     if (req.body.role !== 'owner') await assertNotLastOwner(id, user);
     await pool.query('UPDATE channel_members SET role = ? WHERE channel_id = ? AND user_id = ?', [req.body.role, id, user]);
+    if (!['owner', 'approver'].includes(req.body.role)) await pool.query('DELETE FROM delegations WHERE channel_id = ? AND from_user = ?', [id, user]);
     await audit(pool, req.uid, id, 'channel_members', user, 'UPDATE', null, { role: req.body.role });
   } },
   { m: 'DELETE', p: '/channels/:id/members/:user', h: async req => {
@@ -704,6 +723,7 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
     if ((await channelRole(pool, req.uid, id)) !== 'owner') fail(403, 'only the channel owner can remove members');
     await assertNotLastOwner(id, user);
     await pool.query('DELETE FROM channel_members WHERE channel_id = ? AND user_id = ?', [id, user]);
+    await pool.query('DELETE FROM delegations WHERE channel_id = ? AND (from_user = ? OR to_user = ?)', [id, user, user]);
     await audit(pool, req.uid, id, 'channel_members', user, 'DELETE', null, null);
   } },
   { m: 'GET', p: '/channels/:id/threads', h: async req => {
@@ -840,6 +860,8 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
     if ((await wsRole(pool, req.uid, req.params.id)) !== 'admin') fail(403, 'only a workspace admin can set budgets');
     const { scope, target } = req.body ?? {}; const amount = Number(req.body?.amount);
     if (!['category', 'channel', 'tag'].includes(scope) || !String(target ?? '').trim() || !(amount > 0)) fail(400, 'pick what the budget is for and an amount above 0');
+    if (scope !== 'tag' && !(await one(pool, `SELECT 1 AS y FROM ${scope === 'category' ? 'categories' : 'channels'} WHERE id = ? AND workspace_id = ?`, [target, req.params.id])))
+      fail(400, `unknown ${scope}`);
     const id = randomUUID();
     await pool.query('INSERT INTO budgets (id, workspace_id, scope, target, amount) VALUES (?,?,?,?,?)', [id, req.params.id, scope, String(target).trim().slice(0, 120), amount]);
     return { id };
@@ -1031,7 +1053,7 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
     if (q.tag) { where.push('t.tag = ?'); params.push(q.tag); }
     if (q.channel) { where.push('t.channel_id = ?'); params.push(q.channel); }
     if (q.view === 'mine_unpaid') { where.push(`t.created_by = ? AND t.status IN ('approved','unpaid')`); params.push(req.uid); }
-    if (q.view === 'awaiting_me') { where.push(`t.status IN ('submitted','under_review') AND (cm.role IN ('owner','approver') OR EXISTS (SELECT 1 FROM delegations d WHERE d.channel_id = t.channel_id AND d.to_user = ? AND d.until_date >= CURDATE()))`); params.push(req.uid); }
+    if (q.view === 'awaiting_me') { where.push(`t.status IN ('submitted','under_review') AND (cm.role IN ('owner','approver') OR ${activeDelegation('t.channel_id', '?')})`); params.push(req.uid); }
     if (q.view === 'closed_month') where.push(`t.status = 'closed' AND t.closed_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01')`);
     if (q.view === 'overdue') where.push(`t.due_date < CURDATE() AND t.status NOT IN ('paid','closed','rejected')`);
     if (q.view === 'advances') where.push(`t.kind = 'advance' AND t.status IN ('approved','unpaid','paid') AND ${ADVANCE_OUTSTANDING} > 0.005`);
@@ -1071,7 +1093,7 @@ export async function recordAttachment(pool: Pool, uid: string, threadId: string
     await audit(c, uid, channelId, 'attachments', a.id, 'INSERT', null, { name: a.name, mime: a.mime, sha256: a.sha256 });
     if (a.sha256) {
       const dup = await one(c, `SELECT t.id, COALESCE(t.title, t.vendor, 'another expense') AS label FROM attachments x JOIN threads t ON t.id = x.thread_id
-        WHERE x.sha256 = ? AND x.id <> ? AND t.channel_id = ? LIMIT 1`, [a.sha256, a.id, channelId]);
+        WHERE x.sha256 = ? AND x.id <> ? AND t.channel_id = ? AND ${visibleSql()} LIMIT 1`, [a.sha256, a.id, channelId, uid]);
       if (dup) await systemMessage(c, threadId, `Possible duplicate: this exact file is already attached to "${dup.label}"`);
     }
   });

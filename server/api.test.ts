@@ -69,16 +69,21 @@ test('full lifecycle with permissions, ledger and lock', async () => {
   const ledger = async () => (await ok(tok.mem, 'GET', '/ledger')).find((l: any) => l.thread_id === id);
   assert.equal((await ledger()).amount, 2000);
   await denied(tok.mem, 'PATCH', `/threads/${id}`, { amount: 1 });           // author locked after approval
-  await ok(tok.acct, 'PATCH', `/threads/${id}`, { amount: 2100 });
-  assert.equal((await ledger()).amount, 2100);                               // ledger synced
+  await ok(tok.acct, 'PATCH', `/threads/${id}`, { vendor: 'PSO Lahore' });   // non-money edit keeps the approval
+  assert.equal((await ok(tok.mem, 'GET', `/threads/${id}`)).status, 'approved');
+  await ok(tok.acct, 'PATCH', `/threads/${id}`, { amount: 2100 });           // money edit: back to review, off the ledger
+  assert.equal((await ok(tok.mem, 'GET', `/threads/${id}`)).status, 'under_review');
+  assert.equal(await ledger(), undefined);
+  await ok(tok.acct, 'POST', `/threads/${id}/transition`, { to: 'approved' });
+  assert.equal((await ledger()).amount, 2100);                               // re-approved at the new amount
   await ok(tok.acct, 'POST', `/threads/${id}/transition`, { to: 'paid' });
   await ok(tok.acct, 'POST', `/threads/${id}/transition`, { to: 'closed' });
   await denied(tok.acct, 'PATCH', `/threads/${id}`, { amount: 9 });          // closed = locked
   await denied(tok.head, 'POST', `/threads/${id}/transition`, { to: 'under_review' }); // reason required
   await ok(tok.head, 'POST', `/threads/${id}/transition`, { to: 'under_review', comment: 'wrong vendor' });
   const sys = (await ok(tok.mem, 'GET', `/threads/${id}/messages`)).filter((m: any) => m.type === 'system');
-  assert.equal(sys.length, 5);
-  assert.match(sys[4].body, /reopened.*wrong vendor/);
+  assert.equal(sys.length, 7);
+  assert.match(sys.at(-1).body, /reopened.*wrong vendor/);
   assert.ok((await ok(tok.acct, 'GET', `/audit/${ch}`)).length >= 6);
   await denied(tok.mem, 'GET', `/audit/${ch}`);
 });
@@ -156,11 +161,16 @@ test('security: server .env keys never follow a typed AI address', async () => {
     tokX = (await ok(null, 'POST', '/auth/signup', { email: 'attacker@x.com', password: 'password123' })).token;
     const wsX = (await ok(tokX, 'POST', '/workspaces', { name: 'Mine' })).id; // anyone can be an admin of their own workspace
     const addr = `http://127.0.0.1:${(spy.address() as AddressInfo).port}/v1`;
+    // internal addresses are refused outright (loopback, metadata, IPv4-mapped forms), so nothing is sent at all
+    for (const url of [addr, 'http://169.254.169.254/latest', 'http://[::ffff:a9fe:a9fe]/', 'http://10.0.0.5/v1', `http://localhost:${(spy.address() as AddressInfo).port}/v1`])
+      await denied(tokX, 'POST', `/workspaces/${wsX}/ai/test`, { extract: { provider: 'openai', url, model: 'x' } });
+    await denied(tokX, 'PUT', `/workspaces/${wsX}/ai`, { extract: { provider: 'openai', url: addr }, transcribe: { provider: 'none' } });
+    assert.equal(seen.length, 0, 'the server sent a request to an internal address');
+    // an operator-allowed local AI is reachable, and still never gets the .env key
+    process.env.AI_ALLOWED_HOSTS = '127.0.0.1';
     await ok(tokX, 'POST', `/workspaces/${wsX}/ai/test`, { extract: { provider: 'openai', url: addr, model: 'x' } });
-    await denied(tokX, 'PUT', `/workspaces/${wsX}/ai`, { extract: { provider: 'openai', url: 'http://169.254.169.254/latest' }, transcribe: { provider: 'none' } });
-    assert.ok(seen.length > 0, 'the test call reached the typed address');
-    assert.ok(seen.every(h => !String(h ?? '').includes('sk-operator-secret')), 'the operator key was sent to a typed address');
-  } finally { process.env.OPENAI_API_KEY = before; spy.close(); }
+    assert.ok(seen.length > 0 && seen.every(h => !String(h ?? '').includes('sk-operator-secret')), 'the operator key was sent to a typed address');
+  } finally { process.env.OPENAI_API_KEY = before; delete process.env.AI_ALLOWED_HOSTS; spy.close(); }
 });
 
 test('security: a category of another workspace cannot be deleted', async () => {
@@ -248,8 +258,10 @@ test('invites, delegation, limits, receipt rule, advance block', async () => {
   await ok(owner, 'POST', `/channels/${c2}/delegation`, { to_user: joinerU.user.id, until: '2099-01-01' });
   assert.ok((await ok(joiner, 'GET', '/search?view=awaiting_me')).some((t: any) => t.id === exp));
   await denied(joiner, 'PATCH', `/channels/${c2}`, { name: 'hack' });          // approvals only, not ownership
-  const bulk = await ok(joiner, 'POST', '/threads/bulk-transition', { ids: [exp, 'missing'], to: 'approved' });
-  assert.deepEqual(bulk.results.map((r: any) => r.ok), [true, false]);
+  const theirs = (await ok(owner, 'POST', `/channels/${c2}/threads`, { title: 'o', amount: 50, currency: 'PKR' })).id;
+  await ok(owner, 'POST', `/threads/${theirs}/transition`, { to: 'submitted' });
+  const bulk = await ok(joiner, 'POST', '/threads/bulk-transition', { ids: [theirs, exp, 'missing'], to: 'approved' });
+  assert.deepEqual(bulk.results.map((r: any) => r.ok), [true, false, false]); // a delegate can't approve their own
   await ok(owner, 'DELETE', `/channels/${c2}/delegation`);
   await denied(joiner, 'POST', '/threads/bulk-transition', { ids: [exp], to: 'closed' });
 
@@ -402,6 +414,7 @@ test('sub-channels: same members, one level, owner only, included in the parent 
 });
 
 test('AI settings: admin only, keys hidden, a local OpenAI-compatible server fills the form', async () => {
+  process.env.AI_ALLOWED_HOSTS = '127.0.0.1'; // the operator allows this local AI server
   const calls: any[] = [];
   const local = createServer((rq, rs) => {
     let b = ''; rq.on('data', d => { b += d; }); rq.on('end', () => {
@@ -439,7 +452,7 @@ test('AI settings: admin only, keys hidden, a local OpenAI-compatible server fil
   assert.equal((await ok(tok.head, 'GET', `/workspaces/${ws}/ai`)).extract.has_key, true);
   await ok(tok.head, 'PUT', `/workspaces/${ws}/ai`, { extract: { provider: 'none' }, transcribe: {} });
   assert.match((await denied(tok.mem, 'POST', `/threads/${id}/extract`)).data.error, /not set up/);
-  local.close();
+  local.close(); delete process.env.AI_ALLOWED_HOSTS;
 });
 
 test('record scope: own / selected hide others everywhere; only owner or admin can set it', async () => {
@@ -498,4 +511,42 @@ test('voice upload accepted; stale offline edit rejected', async () => {
   await new Promise(res => setTimeout(res, 1100));
   await ok(tok.mem, 'PATCH', `/threads/${id}`, { amount: 6 });
   assert.equal((await call(tok.mem, 'PATCH', `/threads/${id}`, { amount: 7, if_updated_at: t.updated_at })).status, 409);
+});
+
+test('security audit regressions: delegation revoke, scoped duplicate notice, foreign category', async () => {
+  const me = async (n: string) => (await ok(tok[n], 'GET', '/me')).id;
+  const w = (await ok(tok.head, 'POST', '/workspaces', { name: 'Audit' })).id;
+  const c = (await ok(tok.head, 'POST', `/workspaces/${w}/channels`, { name: 'A' })).id;
+  await ok(tok.head, 'POST', `/channels/${c}/members`, { email: 'acct@x.com', role: 'approver' });
+  await ok(tok.head, 'POST', `/channels/${c}/members`, { email: 'mem@x.com', role: 'member' });
+  const [acct, mem] = [await me('acct'), await me('mem')];
+  await ok(tok.head, 'PATCH', `/channels/${c}/members/${mem}/scope`, { scope: 'own' });
+
+  // a delegation ends when the person who gave it stops being an approver
+  await ok(tok.acct, 'POST', `/channels/${c}/delegation`, { to_user: mem, until: '2099-01-01' });
+  assert.equal((await ok(tok.mem, 'GET', `/channels/${c}`)).my_role, 'approver');
+  await ok(tok.head, 'PATCH', `/channels/${c}/members/${acct}`, { role: 'viewer' });
+  assert.equal((await ok(tok.mem, 'GET', `/channels/${c}`)).my_role, 'member');
+  const hidden = (await ok(tok.head, 'POST', `/channels/${c}/threads`, { title: 'SECRET-plan', amount: 7 })).id;
+  await denied(tok.mem, 'GET', `/threads/${hidden}`);
+
+  // the duplicate-file notice never names a thread the uploader can't see
+  const up = (t: string, id: string) => fetch(`${base}/threads/${id}/attachments?name=r.png`, { method: 'POST', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'image/png' }, body: 'same-bytes-for-audit' });
+  assert.equal((await up(tok.head, hidden)).status, 200);
+  const mine = (await ok(tok.mem, 'POST', `/channels/${c}/threads`, { title: 'mine', amount: 1 })).id;
+  assert.equal((await up(tok.mem, mine)).status, 200);
+  const notes = (await ok(tok.mem, 'GET', `/threads/${mine}/messages`)).map((m: any) => m.body).join('\n');
+  assert.doesNotMatch(notes, /SECRET-plan/);
+
+  // another workspace's category can't be used on an expense or a budget
+  const foreign = (await ok(tok.head, 'GET', `/workspaces/${ws}/categories`))[0].id;
+  await denied(tok.head, 'POST', `/channels/${c}/threads`, { title: 'x', amount: 1, category_id: foreign });
+  await denied(tok.head, 'POST', `/workspaces/${w}/budgets`, { scope: 'category', target: foreign, amount: 1 });
+});
+
+test('security audit regression: login limit counts every spelling of the path (runs last)', async () => {
+  const codes: number[] = [];
+  for (const p of [...Array(20).fill('/auth/login'), '/AUTH/LOGIN', '/auth/login/', '/Auth/Login'])
+    codes.push((await call(null, 'POST', p, { email: 'mem@x.com', password: 'wrong-password' })).status);
+  assert.deepEqual(codes.slice(-3), [429, 429, 429]);
 });

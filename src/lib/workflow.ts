@@ -9,12 +9,13 @@ export type Status =
 
 // who: 'author' = thread creator (any non-viewer); 'approver' = approver or owner.
 type Who = 'author' | 'approver';
-type Rule = { from: Status[]; to: Status; who: Who[]; reasonRequired?: boolean };
+// notSelf: someone other than the author must decide (the channel owner, as final authority, is exempt)
+type Rule = { from: Status[]; to: Status; who: Who[]; reasonRequired?: boolean; notSelf?: boolean };
 
 export const TRANSITIONS: Rule[] = [
   { from: ['draft', 'needs_info', 'rejected'], to: 'submitted', who: ['author', 'approver'] },
   { from: ['submitted'], to: 'under_review', who: ['approver'] },
-  { from: ['submitted', 'under_review'], to: 'approved', who: ['approver'] },
+  { from: ['submitted', 'under_review'], to: 'approved', who: ['approver'], notSelf: true },
   { from: ['submitted', 'under_review'], to: 'rejected', who: ['approver'] },
   { from: ['submitted', 'under_review'], to: 'needs_info', who: ['approver'] },
   { from: ['approved'], to: 'unpaid', who: ['approver'] },
@@ -34,7 +35,7 @@ export const isApprover = (r: Role | null) => r === 'owner' || r === 'approver';
 export function allowedTransitions(from: Status, role: Role | null, isAuthor: boolean): Rule[] {
   if (!role || role === 'viewer') return [];
   return TRANSITIONS.filter(t =>
-    t.from.includes(from) &&
+    t.from.includes(from) && !(t.notSelf && isAuthor && role !== 'owner') &&
     ((t.who.includes('approver') && isApprover(role)) || (t.who.includes('author') && isAuthor)));
 }
 
@@ -43,10 +44,11 @@ export function canTransition(from: Status, to: Status, role: Role | null, isAut
   return !!rule && (!rule.reasonRequired || !!reason?.trim());
 }
 
-/** Financial fields are editable by the author before approval, by approvers until closed. */
+/** Before approval: the author and approvers edit. After approval: only another approver, and a money change sends it back to review (server). */
+export const PRE_APPROVAL: Status[] = ['draft', 'submitted', 'under_review', 'needs_info', 'rejected'];
 export function canEditFields(status: Status, role: Role | null, isAuthor: boolean) {
   if (status === 'closed' || !role || role === 'viewer') return false;
-  if (isApprover(role)) return true;
+  if (isApprover(role)) return PRE_APPROVAL.includes(status) || !isAuthor || role === 'owner';
   return isAuthor && ['draft', 'submitted', 'needs_info', 'rejected'].includes(status);
 }
 

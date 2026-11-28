@@ -5,14 +5,19 @@ import ffmpegPath from 'ffmpeg-static';
 
 const MODEL = process.env.WHISPER_MODEL || 'onnx-community/whisper-small';
 let loading: Promise<any> | null = null;
+// One voice note at a time, capped in length: a 20 MB low-bitrate file can decode to gigabytes, and every tenant
+// shares this process. Longer notes are cut at the cap; waiting jobs beyond MAX_QUEUE are refused.
+const MAX_SECONDS = Number(process.env.WHISPER_MAX_SECONDS) || 600, MAX_QUEUE = Number(process.env.WHISPER_MAX_QUEUE) || 20;
+let queue: Promise<unknown> = Promise.resolve(), waiting = 0;
 
 /** Phones record m4a, browsers webm/opus: ffmpeg turns any of them into the 16 kHz mono floats Whisper reads. */
 export function decode(path: string): Promise<Float32Array> {
   return new Promise((resolve, reject) => {
-    const p = spawn(ffmpegPath as unknown as string, ['-v', 'error', '-i', path, '-f', 'f32le', '-ac', '1', '-ar', '16000', 'pipe:1']);
-    const chunks: Buffer[] = [];
+    const p = spawn(ffmpegPath as unknown as string, ['-v', 'error', '-i', path, '-t', String(MAX_SECONDS), '-f', 'f32le', '-ac', '1', '-ar', '16000', 'pipe:1']);
+    const chunks: Buffer[] = [], limit = MAX_SECONDS * 16000 * 4;
+    let size = 0;
     let err = '';
-    p.stdout.on('data', c => chunks.push(c));
+    p.stdout.on('data', c => { size += c.length; if (size > limit) { p.kill(); return reject(new Error('the voice note is too long')); } chunks.push(c); });
     p.stderr.on('data', c => { err += c; });
     p.on('error', reject);
     p.on('close', code => {
@@ -32,8 +37,15 @@ function model() {
   return loading;
 }
 
-/** English, Urdu or mixed: Whisper detects the language per note. */
-export async function transcribeLocal(path: string): Promise<{ text: string; language: string }> {
+/** English, Urdu or mixed: Whisper detects the language per note. Runs one note at a time. */
+export function transcribeLocal(path: string): Promise<{ text: string; language: string }> {
+  if (waiting >= MAX_QUEUE) return Promise.reject(new Error('too many voice notes are waiting to be transcribed; try again later'));
+  waiting++;
+  const job = queue.then(() => run(path)).finally(() => { waiting--; });
+  queue = job.catch(() => {});
+  return job;
+}
+async function run(path: string): Promise<{ text: string; language: string }> {
   const [audio, asr] = await Promise.all([decode(path), model()]);
   if (!audio.length) throw new Error('the voice note is empty');
   const language = await detect(asr, audio);
