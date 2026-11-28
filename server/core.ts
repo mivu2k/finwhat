@@ -1162,6 +1162,27 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
       JOIN users u ON u.id = t.created_by LEFT JOIN categories c ON c.id = t.category_id JOIN channels ch ON ch.id = t.channel_id
       WHERE ${where.join(' AND ')} ORDER BY t.created_at DESC LIMIT ? OFFSET ?`, [...params, limit, offset]);
   } },
+  // report by line item: one row per item of every visible expense, each linking to its thread and item chat
+  { m: 'GET', p: '/line-items', h: async req => {
+    const q = req.query as Record<string, string | undefined>;
+    const where = [visibleSql(), 't.line_items IS NOT NULL'], params: unknown[] = [req.uid, req.uid];
+    if (q.workspace) { where.push('ch.workspace_id = ?'); params.push(q.workspace); }
+    if (q.channel) { where.push('t.channel_id = ?'); params.push(q.channel); }
+    if (q.from) { where.push('t.expense_date >= ?'); params.push(q.from); }
+    if (q.to) { where.push('t.expense_date <= ?'); params.push(q.to); }
+    // ponytail: newest 500 expenses scanned in JS; move items to their own table if reports need more
+    const ts = await rows(pool, `SELECT t.id, t.title, t.vendor, t.currency, t.status, t.expense_date, t.created_at, t.line_items, ch.name AS channel_name, u.full_name AS author
+      FROM threads t JOIN channel_members cm ON cm.channel_id = t.channel_id AND cm.user_id = ? JOIN channels ch ON ch.id = t.channel_id JOIN users u ON u.id = t.created_by
+      WHERE ${where.join(' AND ')} ORDER BY t.created_at DESC LIMIT 500`, params);
+    const chats = new Map((ts.length ? await rows(pool, `SELECT item_id, COUNT(*) AS n FROM thread_messages WHERE item_id IS NOT NULL AND thread_id IN (?) GROUP BY item_id`, [ts.map(t => t.id)]) : [])
+      .map(r => [r.item_id, Number(r.n)]));
+    const want = q.status ? q.status.split(',') : null;
+    return ts.flatMap(t => parseItems(t.line_items).map((i: any) => ({ thread_id: t.id, item_id: i.id, description: i.description, amount: Math.round(i.qty * i.amount * 100) / 100,
+      currency: t.currency, status: i.status ?? 'pending', reason: i.reason ?? null, approver_id: i.approver_id ?? null, expense: t.title ?? t.vendor ?? 'Expense',
+      expense_status: t.status, date: t.expense_date ?? String(t.created_at).slice(0, 10), channel: t.channel_name, author: t.author, messages: chats.get(i.id) ?? 0 })))
+      .filter(r => r.item_id && (!want || want.includes(r.status)))
+      .slice(0, Math.min(Number(q.limit) || 200, 1000));
+  } },
   { m: 'GET', p: '/ledger', h: async req => {
     const limit = Math.min(Number(req.query.limit) || 50, 200), offset = Math.max(Number(req.query.offset) || 0, 0);
     const { where, params } = ledgerFilter(req.uid, req.query);

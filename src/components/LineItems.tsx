@@ -43,16 +43,16 @@ function Rollup({ items, currency }: { items: LineItem[]; currency: string }) {
   );
 }
 
-export function LineItems({ thread, msgs, canDecide: canDecideAny, canChat, canSplit, onChanged, names = {}, uid, isOwner }: {
+export function LineItems({ thread, msgs, canDecide: canDecideAny, canChat, canSplit, onChanged, names = {}, uid, isOwner, initialItem }: {
   thread: Thread; msgs: Message[]; canDecide: boolean; canChat: boolean; canSplit?: boolean; onChanged: () => void;
-  names?: Record<string, string>; uid?: string; isOwner?: boolean;
+  names?: Record<string, string>; uid?: string; isOwner?: boolean; initialItem?: string;
 }) {
   // an item routed to a named approver is theirs to decide (the owner can always step in)
   const routedName = (i: LineItem) => (i.approver_id ? (i.approver_id === uid ? 'you' : names[i.approver_id] ?? 'another approver') : null);
   const mayDecide = (i: LineItem) => canDecideAny && (!i.approver_id || i.approver_id === uid || !!isOwner);
   const t = useTheme();
   const items = thread.line_items ?? [];
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(initialItem ?? null); // a report row opens its item directly
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [parts, setParts] = useState<{ description: string; amount: string }[] | null>(null); // split editor

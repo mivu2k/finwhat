@@ -3,7 +3,8 @@ import { FlatList, Pressable, Text, View, useWindowDimensions } from 'react-nati
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { ReportsCard } from '../../components/ReportsCard';
 import { BudgetRow, type Budget } from '../workspace/[id]/budgets';
-import { api } from '../../lib/api';
+import { api, type ItemStatus } from '../../lib/api';
+import { ITEM_LABEL } from '../../components/LineItems';
 import { useT } from '../../lib/i18n';
 import { DateField, Skeleton, Bars, Card, Chips, H, Screen, SectionLabel, StatusPill, STATUS_COLOR, money, radius, useTheme } from '../../lib/ui';
 import type { Status } from '../../lib/workflow';
@@ -38,6 +39,9 @@ export default function Dashboard() {
 
   useEffect(() => { api<WS[]>('GET', '/workspaces').then(w => { setWss(w); setWs(id => id ?? w[0]?.id ?? null); }).catch(() => {}); }, []);
   const [budgets, setBudgets] = useState<Budget[]>([]);
+  type ItemRow = { thread_id: string; item_id: string; description: string; amount: number; currency: string; status: ItemStatus; expense: string; date: string; channel: string; author: string; messages: number };
+  const [items, setItems] = useState<ItemRow[]>([]);
+  const [itemFilter, setItemFilter] = useState<'all' | 'pending' | 'needs_info' | 'approved' | 'rejected'>('all');
   const [period, setPeriod] = useState('year');
   const { width } = useWindowDimensions();
   const filters = Object.fromEntries(Object.entries({ workspace: ws, channel, from, to }).filter(([, v]) => v)) as Record<string, string>;
@@ -52,6 +56,7 @@ export default function Dashboard() {
     if (!ws) return;
     api<Dash>('GET', `/dashboard?${qs}`).then(setD).catch(() => {});
     if (ws) api<Budget[]>('GET', `/workspaces/${ws}/budgets`).then(setBudgets).catch(() => {});
+    api<ItemRow[]>('GET', `/line-items?${qs}&limit=300`).then(setItems).catch(() => {});
     fetchPage(0);
   }, [qs, ws, fetchPage]);
   useEffect(() => { const h = setTimeout(load, 300); return () => clearTimeout(h); }, [load]);
@@ -131,6 +136,27 @@ export default function Dashboard() {
               </Card>
             )}
             <ReportsCard filters={filters} hint="Uses the workspace, channel and dates chosen above." />
+            {items.length > 0 && (
+              <Card style={{ gap: 10 }}>
+                <H>Line items</H>
+                <Chips scroll value={itemFilter} onChange={v => setItemFilter((v ?? 'all') as typeof itemFilter)}
+                  options={(['all', 'pending', 'needs_info', 'approved', 'rejected'] as const).map(k => ({ id: k, name: `${k === 'all' ? 'All' : ITEM_LABEL[k]} · ${k === 'all' ? items.length : items.filter(i => i.status === k).length}` }))} />
+                {items.filter(i => itemFilter === 'all' || i.status === itemFilter).slice(0, 25).map(i => (
+                  <Pressable key={i.item_id} accessibilityRole="link" onPress={() => router.push(`/thread/${i.thread_id}?item=${i.item_id}`)}
+                    accessibilityLabel={`${i.description}, ${money(i.amount, i.currency)}, ${ITEM_LABEL[i.status]}, on ${i.expense}`}
+                    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderTopWidth: 1, borderColor: t.border, opacity: pressed ? 0.7 : 1 })}>
+                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                      <Text style={{ color: t.text, fontWeight: '600' }} numberOfLines={1}>{i.description}</Text>
+                      <Text style={{ color: t.muted, fontSize: 12 }} numberOfLines={1}>{i.expense} · #{i.channel} · {i.author}{i.messages ? ` · ${i.messages} msg` : ''}</Text>
+                    </View>
+                    <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                      <Text style={{ color: t.text, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{money(i.amount, i.currency)}</Text>
+                      <Text style={{ color: t.muted, fontSize: 12 }}>{ITEM_LABEL[i.status]}</Text>
+                    </View>
+                  </Pressable>
+                ))}
+              </Card>
+            )}
             <SectionLabel>{tr('Ledger')}</SectionLabel>
           </View>
         }

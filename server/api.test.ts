@@ -577,6 +577,15 @@ test('line items are routed to the approver their rule names', async () => {
   await ok(tok.head, 'POST', `/threads/${id}/items/${mouse.id}/decision`, { status: 'approved' });   // unrouted: any approver
 });
 
+test('line-item report lists every visible item with its chat count', async () => {
+  const { id } = await ok(tok.mem, 'POST', `/channels/${ch}/threads`, { title: 'Report me', line_items: [{ description: 'ItemA-rep', amount: 11 }, { description: 'ItemB-rep', amount: 22 }] });
+  const [a] = (await ok(tok.mem, 'GET', `/threads/${id}`)).line_items;
+  await ok(tok.mem, 'POST', `/threads/${id}/messages`, { body: 'about A', item_id: a.id });
+  const r = (await ok(tok.head, 'GET', `/line-items?channel=${ch}`)).filter((x: any) => x.thread_id === id);
+  assert.deepEqual(r.map((x: any) => [x.description, x.amount, x.messages]), [['ItemA-rep', 11, 1], ['ItemB-rep', 22, 0]]);
+  assert.equal((await ok(tok.outsider, 'GET', `/line-items?channel=${ch}`)).length, 0);
+});
+
 test('appearance is saved with the profile', async () => {
   assert.equal((await ok(tok.view, 'GET', '/me')).theme_mode, 'system');
   await ok(tok.view, 'PATCH', '/me/appearance', { theme_mode: 'dark', accent: 'violet' });
