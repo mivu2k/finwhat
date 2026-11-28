@@ -74,7 +74,7 @@ export default function NewExpense() {
               <Text style={{ color: t.muted, fontSize: 13, fontWeight: '600' }}>Advance</Text>
               <Switch accessibilityLabel="This is an advance" value={advance} onValueChange={setAdvance} />
             </View>) : undefined }} />
-        {view === 'sheet' ? <ExpenseSheet startTyping={startView === 'text'} role={channel.my_role} uid={uid} channelId={id} workspaceId={channel.workspace_id} currency={channel.base_currency} onDone={() => router.back()} /> : <>
+        {view === 'sheet' ? <ExpenseSheet role={channel.my_role} uid={uid} channelId={id} workspaceId={channel.workspace_id} currency={channel.base_currency} onDone={() => router.back()} /> : <>
         {advance && members.length > 1 && (
           <View style={{ marginBottom: 20 }}>
             <Chips label="Given to" options={members} value={holder ?? uid} onChange={h => h && setHolder(h)} />
