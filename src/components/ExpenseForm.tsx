@@ -34,6 +34,7 @@ export function ExpenseForm({ workspaceId, baseCurrency, initial, confidence, su
   useFocusEffect(useCallback(() => { api('GET', `/workspaces/${workspaceId}/categories`).then(setCats).catch(() => {}); }, [workspaceId]));
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<null | 'date' | 'category' | 'method' | 'currency' | 'due'>(null);
+  const [catLine, setCatLine] = useState<string | null>(null); // category sheet for one line, when there are several
   const [more, setMore] = useState(!!(initial.tag || initial.notes || (!advance && initial.due_date)));
 
   // the receipt lines, as strings while editing. A single line is a plain expense; its text becomes the title.
@@ -103,7 +104,8 @@ export function ExpenseForm({ workspaceId, baseCurrency, initial, confidence, su
           <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600' }}>Amount</Text>
         </View>
         {lines.map((l, n) => (
-          <View key={l.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, minHeight: 52 }}>
+          <View key={l.key} style={{ paddingHorizontal: 16 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52 }}>
             <TextInput value={l.description} onChangeText={x => setLine(l.key, { description: x })} autoFocus={n === 0 && !initial.amount && !initial.title}
               placeholder={n === 0 ? (advance ? 'Site visit to Lahore' : 'Lunch with client') : 'Another line'} placeholderTextColor={t.faint}
               accessibilityLabel={`Line ${n + 1}: what it was`} style={[{ flex: 1, minWidth: 0, color: t.text, fontSize: 16, paddingVertical: 12 }, web]} />
@@ -118,6 +120,19 @@ export function ExpenseForm({ workspaceId, baseCurrency, initial, confidence, su
                 <Ionicons name="close" size={18} color={t.faint} />
               </Pressable>
             )}
+          </View>
+          {lines.length > 1 && !advance && (
+            // each line is approved (and routed) on its own, so each can have its own category
+            <Pressable accessibilityRole="button" accessibilityLabel={`Line ${n + 1} category: ${cats.find(c => c.id === l.category_id)?.name ?? 'same as the claim'}`}
+              onPress={() => setCatLine(l.key)} hitSlop={6}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: -8, marginBottom: 8, minHeight: 24 }}>
+              <Ionicons name="pricetag-outline" size={12} color={l.category_id ? t.primary : t.faint} />
+              <Text style={{ color: l.category_id ? t.primary : t.faint, fontSize: 12, fontWeight: '600' }}>
+                {cats.find(c => c.id === l.category_id)?.name ?? (catName ? `${catName} (claim)` : 'Category')}
+              </Text>
+              <Ionicons name="chevron-down" size={11} color={l.category_id ? t.primary : t.faint} />
+            </Pressable>
+          )}
           </View>
         ))}
         {!advance && (
@@ -145,7 +160,7 @@ export function ExpenseForm({ workspaceId, baseCurrency, initial, confidence, su
       {/* everything else, small */}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {chip('calendar-outline', dayName(v.expense_date), () => setSheet('date'), low('expense_date'))}
-        {chip('pricetag-outline', catName ?? 'Category', () => setSheet('category'), low('category'))}
+        {chip('pricetag-outline', catName ?? (filled.length > 1 ? 'Default category' : 'Category'), () => setSheet('category'), low('category'))}
         {!advance && chip(method?.[2] ?? 'card-outline', method?.[1] ?? 'Paid by', () => setSheet('method'), low('payment_method'))}
         {advance && chip('alarm-outline', v.due_date ? `Evidence by ${dayName(v.due_date)}` : 'Evidence due', () => setSheet('due'))}
       </View>
@@ -178,6 +193,10 @@ export function ExpenseForm({ workspaceId, baseCurrency, initial, confidence, su
         options={[...cats.map(c => ({ icon: (c.id === v.category_id ? 'checkmark-circle' : 'pricetag-outline') as IconName, label: c.name, onPress: () => set('category_id')(c.id) })),
           { icon: 'close-circle-outline' as IconName, label: 'No category', onPress: () => set('category_id')(null) },
           { icon: 'settings-outline' as IconName, label: 'Add or edit categories', onPress: () => router.push(`/workspace/${workspaceId}/categories`) }]} />
+      <Sheet visible={!!catLine} onClose={() => setCatLine(null)} title="Category for this line"
+        options={[...cats.map(c => ({ icon: (c.id === lines.find(l => l.key === catLine)?.category_id ? 'checkmark-circle' : 'pricetag-outline') as IconName, label: c.name,
+          onPress: () => catLine && setLine(catLine, { category_id: c.id }) })),
+          { icon: 'return-down-back-outline' as IconName, label: catName ? `Same as the claim (${catName})` : 'Same as the claim', onPress: () => catLine && setLine(catLine, { category_id: null }) }]} />
       <Sheet visible={sheet === 'method'} onClose={() => setSheet(null)} title="Paid by"
         options={METHODS.map(([id, name, icon]) => ({ icon: (id === v.payment_method ? 'checkmark-circle' : icon) as IconName, label: name, onPress: () => set('payment_method')(id) }))} />
       <Sheet visible={sheet === 'currency'} onClose={() => setSheet(null)} title="Currency"
