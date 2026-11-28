@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Platform, ScrollView, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
@@ -8,7 +7,10 @@ import { MODE, api, errMsg } from '../../lib/api';
 import { dumpBackup, restoreBackup } from '../../lib/localBridge';
 import { useAuth } from '../../lib/auth';
 import { setLang, useT, type Lang } from '../../lib/i18n';
-import { ACCENTS, HueBar, Alert, Avatar, Button, Card, Chips, Field, H, Screen, confirmAsync, setAppearance, useAppearance, useTheme, type ThemeMode } from '../../lib/ui';
+import { HueBar, Alert, Avatar, Button, Card, Chips, Field, H, Screen, confirmAsync, setAppearance, useAppearance, useTheme, type ThemeMode } from '../../lib/ui';
+
+// where the named accents from before sit on the colour bar, so the ring shows for them too
+const PRESET_HUE: Record<string, number> = { teal: 174, blue: 221, violet: 255, green: 123, amber: 26, rose: 333 };
 
 export default function Profile() {
   const t = useTheme();
@@ -78,23 +80,7 @@ export default function Profile() {
             options={[{ id: 'system' as ThemeMode, name: 'Same as device', icon: 'phone-portrait-outline' }, { id: 'light' as ThemeMode, name: 'Light', icon: 'sunny-outline' }, { id: 'dark' as ThemeMode, name: 'Dark', icon: 'moon-outline' }]} />
           <View style={{ gap: 8 }}>
             <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600' }}>Accent colour</Text>
-            <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-              {Object.entries(ACCENTS).map(([id, a]) => {
-                const on = look.accent === id;
-                return (
-                  <Pressable key={id} accessibilityRole="radio" accessibilityLabel={a.name} accessibilityState={{ checked: on }} onPress={() => { setAppearance({ accent: id }); api('PATCH', '/me/appearance', { accent: id }).catch(() => {}); }}
-                    style={{ alignItems: 'center', gap: 4, minWidth: 52 }}>
-                    <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: a.light.primary, alignItems: 'center', justifyContent: 'center',
-                      borderWidth: 3, borderColor: on ? t.text : 'transparent' }}>
-                      {on && <Ionicons name="checkmark" size={20} color="#FFFFFF" />}
-                    </View>
-                    <Text style={{ color: on ? t.text : t.muted, fontSize: 12, fontWeight: on ? '700' : '500' }}>{a.name}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600', marginTop: 6 }}>Or any colour</Text>
-            <HueBar value={/^h\d+$/.test(look.accent) ? Number(look.accent.slice(1)) : null}
+            <HueBar value={/^h\d+$/.test(look.accent) ? Number(look.accent.slice(1)) : PRESET_HUE[look.accent] ?? null}
               onChange={h => { setAppearance({ accent: `h${h}` }); clearTimeout(hueSave.current); hueSave.current = setTimeout(() => api('PATCH', '/me/appearance', { accent: `h${h}` }).catch(() => {}), 600); }} />
           </View>
           <Text style={{ color: t.faint, fontSize: 12 }}>Saved with your profile, so it follows you to every device. Status colours stay the same so everyone reads them alike.</Text>
