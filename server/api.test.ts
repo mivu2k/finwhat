@@ -604,8 +604,10 @@ test('unanswered item questions remind after 24 h and escalate to owners after 4
 
 test('Gemini reads PDFs and transcribes voice notes with one key', async () => {
   const seen: any[] = [];
+  let busy = 1; // the first call is told "overloaded": the server must wait and retry
   const fake = createServer((rq, rs) => {
     let b = ''; rq.on('data', d => { b += d; }); rq.on('end', () => {
+      if (busy-- > 0) { rs.statusCode = 503; return rs.end('{}'); }
       const body = JSON.parse(b); const parts = body.contents[0].parts;
       seen.push({ url: rq.url, key: rq.headers['x-goog-api-key'], mimes: parts.filter((p: any) => p.inline_data).map((p: any) => p.inline_data.mime_type) });
       const audio = parts.some((p: any) => p.inline_data?.mime_type?.startsWith('audio/'));
@@ -614,6 +616,7 @@ test('Gemini reads PDFs and transcribes voice notes with one key', async () => {
     });
   }).listen(0);
   process.env.GEMINI_BASE_URL = `http://127.0.0.1:${(fake.address() as AddressInfo).port}/v1beta`;
+  process.env.GEMINI_RETRY_MS = '5';
   process.env.AI_ALLOWED_HOSTS = '127.0.0.1';
   try {
     const w = (await ok(tok.head, 'POST', '/workspaces', { name: 'Gem' })).id;
@@ -631,7 +634,7 @@ test('Gemini reads PDFs and transcribes voice notes with one key', async () => {
     assert.ok((await ok(tok.head, 'GET', `/threads/${id}/messages`)).some((m: any) => /Transcript.*taxi 600/.test(m.body)));
     assert.ok(seen.some(x => x.mimes.includes('application/pdf')) && seen.some(x => x.mimes.includes('audio/webm')));
     assert.ok(seen.every(x => x.key === 'g-key' && /gemini-2\.5-flash:generateContent/.test(x.url)));
-  } finally { delete process.env.GEMINI_BASE_URL; delete process.env.AI_ALLOWED_HOSTS; fake.close(); }
+  } finally { delete process.env.GEMINI_BASE_URL; delete process.env.GEMINI_RETRY_MS; delete process.env.AI_ALLOWED_HOSTS; fake.close(); }
 });
 
 test('appearance is saved with the profile', async () => {

@@ -240,7 +240,8 @@ export function createApp(pool: Pool) {
           await systemMessage(pool, threadId, `Transcript${tr.language ? ` (${tr.language})` : ''}: ${tr.text}`);
         } catch (e) {
           console.error(e);
-          await systemMessage(pool, threadId, 'Transcription failed; fill the form manually or retry later.').catch(() => {});
+          // say why, in our own words (never the provider's raw text)
+          await systemMessage(pool, threadId, `Transcription failed (${aiReason(e)}); fill the form by hand or send the voice note again.`).catch(() => {});
         }
       })();
     }

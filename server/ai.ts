@@ -25,10 +25,15 @@ export const envAiConfig = (): AiConfig => ({
  */
 async function gemini(cfg: { model?: string | null; key?: string | null }, parts: unknown[], json: boolean, timeoutMs = 300e3) {
   const base = unslash(process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta');
-  const res = await safeFetch(`${base}/models/${encodeURIComponent(cfg.model || 'gemini-2.5-flash')}:generateContent`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key ?? '' }, signal: AbortSignal.timeout(timeoutMs),
-    body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { temperature: 0, ...(json && { responseMimeType: 'application/json' }) } }),
-  });
+  const body = JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { temperature: 0, ...(json && { responseMimeType: 'application/json' }) } });
+  // Gemini answers 503 ("overloaded") or 429 (rate limit) when busy: wait and try again, up to 4 tries (~1, 3, 7 s apart)
+  let res!: Response;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (attempt) await new Promise(r => setTimeout(r, Number(process.env.GEMINI_RETRY_MS ?? 1000) * (2 ** attempt - 1)));
+    res = await safeFetch(`${base}/models/${encodeURIComponent(cfg.model || 'gemini-2.5-flash')}:generateContent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key ?? '' }, signal: AbortSignal.timeout(timeoutMs), body });
+    if (res.status !== 503 && res.status !== 429) break;
+  }
   if (!res.ok) throw new Error(`the AI server answered ${res.status}`);
   const j = await res.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
   const out = j.candidates?.[0]?.content?.parts?.map(p => p.text ?? '').join('') ?? '';
