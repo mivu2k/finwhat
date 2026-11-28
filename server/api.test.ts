@@ -586,6 +586,22 @@ test('line-item report lists every visible item with its chat count', async () =
   assert.equal((await ok(tok.outsider, 'GET', `/line-items?channel=${ch}`)).length, 0);
 });
 
+test('unanswered item questions remind after 24 h and escalate to owners after 48 h', async () => {
+  const { itemReminders } = await import('./core.ts');
+  const { id } = await ok(tok.mem, 'POST', `/channels/${ch}/threads`, { title: 'Ask me', line_items: [{ description: 'Hotel-q', amount: 90 }] });
+  const [it] = (await ok(tok.mem, 'GET', `/threads/${id}`)).line_items;
+  await ok(tok.acct, 'POST', `/threads/${id}/messages`, { body: 'Which client was this for?', item_id: it.id });
+  const mine = async (t: string) => (await ok(t, 'GET', '/notifications')).items.filter((n: any) => n.thread_id === id && /question about "Hotel-q"/.test(n.body)).length;
+  await itemReminders(pool as any, Date.now() + 2 * 3600e3);
+  assert.equal(await mine(tok.mem), 0);                     // not yet
+  await itemReminders(pool as any, Date.now() + 25 * 3600e3);
+  await itemReminders(pool as any, Date.now() + 26 * 3600e3);
+  assert.equal(await mine(tok.mem), 1);                     // author reminded once
+  assert.equal(await mine(tok.head), 0);
+  await itemReminders(pool as any, Date.now() + 49 * 3600e3);
+  assert.equal(await mine(tok.head), 1);                    // owner told at 48 h
+});
+
 test('appearance is saved with the profile', async () => {
   assert.equal((await ok(tok.view, 'GET', '/me')).theme_mode, 'system');
   await ok(tok.view, 'PATCH', '/me/appearance', { theme_mode: 'dark', accent: 'violet' });

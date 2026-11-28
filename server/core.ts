@@ -477,6 +477,37 @@ const firstRun = (today: string, day: number) => {
 };
 
 /** Daily housekeeping: recurring expenses become drafts, reminders go out. Runs at most once a day (hourly timer on the server; on app use offline). */
+/**
+ * A question on a line item that nobody answers: after 24 h the person whose turn it is gets a reminder, after 48 h the
+ * channel owners hear about it too. Whose turn: if the last message on the item is not the author's, the author's;
+ * otherwise the item's routed approver (or every approver). Each step is sent once per question (app_state marks it).
+ */
+export async function itemReminders(pool: Pool, now = Date.now()) {
+  const msgs = await rows(pool, `SELECT m.id, m.item_id, m.author_id, m.created_at, t.id AS thread_id, t.created_by, t.channel_id, t.title, t.vendor, t.line_items
+    FROM thread_messages m JOIN threads t ON t.id = m.thread_id
+    WHERE m.item_id IS NOT NULL AND m.type = 'text' AND t.status IN ('draft','submitted','under_review','needs_info') ORDER BY m.created_at`);
+  // ages are measured against the database's own clock, so its time zone cancels out
+  const dbNow = (await one(pool, 'SELECT NOW() AS n')).n, at = (v: unknown) => new Date(String(v).replace(' ', 'T')).getTime();
+  const shift = now - Date.now();
+  const lastByItem = new Map<string, any>();
+  for (const m of msgs) lastByItem.set(m.item_id, m); // ordered by time: the last one wins
+  for (const m of lastByItem.values()) {
+    const age = at(dbNow) - at(m.created_at) + shift;
+    const item = parseItems(m.line_items).find(i => i.id === m.item_id) as any;
+    if (!item || age < 24 * 3600e3) continue;
+    const label = `"${item.description}" on ${m.title ?? m.vendor ?? 'an expense'}`;
+    const turn: string[] = m.author_id !== m.created_by ? [m.created_by] : item.approver_id ? [item.approver_id] : await approverIds(pool, m.channel_id);
+    for (const [step, after, who, text] of [[24, 24, turn, `A question about ${label} is waiting for your answer`],
+      [48, 48, await approverIds(pool, m.channel_id, true), `Unanswered for 2 days: a question about ${label}`]] as [number, number, string[], string][]) {
+      if (age < after * 3600e3) continue;
+      const key = `q${step}${m.id}`; // fits app_state.k (40)
+      if (await one(pool, 'SELECT 1 AS y FROM app_state WHERE k = ?', [key])) continue;
+      await pool.query('INSERT INTO app_state (k, v) VALUES (?, ?)', [key, String(now)]);
+      await notify(pool, who.filter(u => u !== m.author_id), '', m.thread_id, 'reminder', text);
+    }
+  }
+}
+
 export async function runDaily(pool: Pool, today = new Date().toISOString().slice(0, 10)) {
   const last = await one(pool, `SELECT v FROM app_state WHERE k = 'daily'`);
   if (last?.v === today) return;
@@ -1086,6 +1117,7 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
   } },
   { m: 'GET', p: '/notifications', h: async req => {
     await runDaily(pool);
+    await itemReminders(pool);
     // ponytail: overdue reminders generated lazily on read, not by a scheduler; add a cron when push lands.
     await pool.query(`INSERT INTO notifications (user_id, thread_id, kind, body)
       SELECT ?, t.id, 'overdue', CONCAT('Overdue: ', COALESCE(t.title, t.vendor, 'expense'), ' was due ', t.due_date)
