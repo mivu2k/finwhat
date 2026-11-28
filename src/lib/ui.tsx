@@ -46,6 +46,11 @@ export const ACCENTS: Record<string, { name: string; light: Acc; dark: Acc }> = 
   amber: { name: 'Amber', light: { primary: '#B45309', primaryDark: '#7C3A06', primarySoft: '#FCEFD9', primaryText: '#FFFFFF' }, dark: { primary: '#F2B04A', primaryDark: '#FBE2B5', primarySoft: '#3D2C10', primaryText: '#2A1A02' } },
   rose: { name: 'Rose', light: { primary: '#BE185D', primaryDark: '#8A1043', primarySoft: '#FCE4EE', primaryText: '#FFFFFF' }, dark: { primary: '#F27BAA', primaryDark: '#FBD0E1', primarySoft: '#44172A', primaryText: '#2E0718' } },
 };
+/** Any hue picked on the colour bar is stored as "h<degrees>" and turned into a light and a dark accent set. */
+export const hueAccent = (h: number) => ({ name: 'Custom',
+  light: { primary: `hsl(${h}, 70%, 34%)`, primaryDark: `hsl(${h}, 72%, 24%)`, primarySoft: `hsl(${h}, 60%, 92%)`, primaryText: '#FFFFFF' },
+  dark: { primary: `hsl(${h}, 65%, 62%)`, primaryDark: `hsl(${h}, 70%, 84%)`, primarySoft: `hsl(${h}, 40%, 18%)`, primaryText: `hsl(${h}, 60%, 9%)` } });
+export const accentSet = (id: string) => ACCENTS[id] ?? (/^h\d{1,3}$/.test(id) ? hueAccent(Number(id.slice(1)) % 360) : ACCENTS.teal);
 let prefs: { mode: ThemeMode; accent: string } = { mode: 'system', accent: 'teal' };
 const prefListeners = new Set<() => void>();
 export const getAppearance = () => prefs;
@@ -54,7 +59,7 @@ export function setAppearance(p: Partial<typeof prefs>) {
   AsyncStorage.setItem('expensechat.theme', JSON.stringify(prefs)).catch(() => {});
   prefListeners.forEach(f => f());
 }
-AsyncStorage.getItem('expensechat.theme').then(v => { if (v) { const p = JSON.parse(v); prefs = { mode: ['light', 'dark'].includes(p.mode) ? p.mode : 'system', accent: ACCENTS[p.accent] ? p.accent : 'teal' }; prefListeners.forEach(f => f()); } }).catch(() => {});
+AsyncStorage.getItem('expensechat.theme').then(v => { if (v) { const p = JSON.parse(v); prefs = { mode: ['light', 'dark'].includes(p.mode) ? p.mode : 'system', accent: ACCENTS[p.accent] || /^h\d{1,3}$/.test(p.accent) ? p.accent : 'teal' }; prefListeners.forEach(f => f()); } }).catch(() => {});
 export const useAppearance = () => useSyncExternalStore(cb => { prefListeners.add(cb); return () => prefListeners.delete(cb); }, getAppearance, getAppearance);
 /** true when the app is drawn dark, by choice or by following the device. */
 export function useIsDark() {
@@ -67,7 +72,7 @@ export function useTheme(): Theme {
   const isDark = useIsDark(), { accent } = useAppearance();
   const k = `${isDark}-${accent}`;
   if (!themes.has(k)) {
-    const a = ACCENTS[accent][isDark ? 'dark' : 'light'], base = isDark ? dark : light;
+    const a = accentSet(accent)[isDark ? 'dark' : 'light'], base = isDark ? dark : light;
     themes.set(k, { ...base, ...a, bubbleMe: a.primarySoft, primaryContainer: a.primary, onPrimaryContainer: a.primaryText,
       hero: [isDark ? a.primarySoft : a.primary, isDark ? a.primarySoft : a.primary] });
   }
@@ -82,6 +87,29 @@ export const raised = (t: Theme, d = 6): ViewStyle => ({ backgroundColor: t.card
   boxShadow: `0 ${d}px ${d * 4}px ${t.glassShadow}` } as ViewStyle);
 /** Recessed glass (text fields, the selected option, a pressed button): clearer and flat. */
 export const inset = (t: Theme, _d = 4): ViewStyle => ({ backgroundColor: t.surface, borderWidth: 1, borderColor: t.glassEdge, ...blur } as ViewStyle);
+/** A rainbow bar: tap or drag along it to pick a hue. */
+export function HueBar({ value, onChange }: { value: number | null; onChange: (hue: number) => void }) {
+  const t = useTheme();
+  const [w, setW] = useState(1);
+  const pick = (x: number) => onChange(Math.round(Math.max(0, Math.min(1, x / w)) * 359));
+  return (
+    <View accessibilityRole="adjustable" accessibilityLabel="Any colour" accessibilityValue={{ text: value == null ? 'not set' : `hue ${value}` }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={e => onChange(((value ?? 0) + (e.nativeEvent.actionName === 'increment' ? 15 : 345)) % 360)}
+      onLayout={e => setW(e.nativeEvent.layout.width || 1)}
+      onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true}
+      onResponderGrant={e => pick(e.nativeEvent.locationX)} onResponderMove={e => pick(e.nativeEvent.locationX)}
+      style={{ height: 36, justifyContent: 'center' }}>
+      <LinearGradient colors={['hsl(0,70%,45%)', 'hsl(60,70%,45%)', 'hsl(120,70%,40%)', 'hsl(180,70%,40%)', 'hsl(240,70%,55%)', 'hsl(300,70%,50%)', 'hsl(359,70%,45%)']}
+        start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} pointerEvents="none" style={{ height: 14, borderRadius: 7 }} />
+      {value != null && (
+        <View pointerEvents="none" style={{ position: 'absolute', left: (value / 359) * w - 14, width: 28, height: 28, borderRadius: 14, borderWidth: 3, borderColor: t.text,
+          backgroundColor: `hsl(${value}, 70%, 40%)` }} />
+      )}
+    </View>
+  );
+}
+
 /** Card surface: raised. */
 export const shadow = (t: Theme): ViewStyle => raised(t);
 export const glass = shadow;

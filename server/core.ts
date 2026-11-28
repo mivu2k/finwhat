@@ -732,7 +732,7 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
   // appearance follows the person across devices
   { m: 'PATCH', p: '/me/appearance', h: async req => {
     const mode = ['system', 'light', 'dark'].includes(req.body?.theme_mode) ? req.body.theme_mode : null;
-    const accent = /^[a-z]{2,20}$/.test(String(req.body?.accent ?? '')) ? String(req.body.accent) : null;
+    const accent = /^([a-z]{2,20}|h\d{1,3})$/.test(String(req.body?.accent ?? '')) ? String(req.body.accent) : null; // a named accent or a picked hue
     if (!mode && !accent) fail(400, 'nothing to change');
     await pool.query('UPDATE users SET theme_mode = COALESCE(?, theme_mode), accent = COALESCE(?, accent) WHERE id = ?', [mode, accent, req.uid]);
   } },

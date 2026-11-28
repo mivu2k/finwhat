@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
@@ -8,7 +8,7 @@ import { MODE, api, errMsg } from '../../lib/api';
 import { dumpBackup, restoreBackup } from '../../lib/localBridge';
 import { useAuth } from '../../lib/auth';
 import { setLang, useT, type Lang } from '../../lib/i18n';
-import { ACCENTS, Alert, Avatar, Button, Card, Chips, Field, H, Screen, confirmAsync, setAppearance, useAppearance, useTheme, type ThemeMode } from '../../lib/ui';
+import { ACCENTS, HueBar, Alert, Avatar, Button, Card, Chips, Field, H, Screen, confirmAsync, setAppearance, useAppearance, useTheme, type ThemeMode } from '../../lib/ui';
 
 export default function Profile() {
   const t = useTheme();
@@ -18,6 +18,7 @@ export default function Profile() {
   const [currency, setCurrency] = useState('PKR');
   const [language, setLanguage] = useState<Lang>('en');
   const look = useAppearance();
+  const hueSave = useRef<ReturnType<typeof setTimeout>>(undefined); // dragging saves once, after it stops
   useEffect(() => {
     api('GET', '/me').then(u => { setName(u.full_name ?? ''); setCurrency(u.default_currency); setLanguage(u.language); }).catch(() => {});
   }, []);
@@ -92,6 +93,9 @@ export default function Profile() {
                 );
               })}
             </View>
+            <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600', marginTop: 6 }}>Or any colour</Text>
+            <HueBar value={/^h\d+$/.test(look.accent) ? Number(look.accent.slice(1)) : null}
+              onChange={h => { setAppearance({ accent: `h${h}` }); clearTimeout(hueSave.current); hueSave.current = setTimeout(() => api('PATCH', '/me/appearance', { accent: `h${h}` }).catch(() => {}), 600); }} />
           </View>
           <Text style={{ color: t.faint, fontSize: 12 }}>Saved with your profile, so it follows you to every device. Status colours stay the same so everyone reads them alike.</Text>
         </Card>

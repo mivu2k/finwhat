@@ -640,6 +640,9 @@ test('appearance is saved with the profile', async () => {
   const me = await ok(tok.view, 'GET', '/me');
   assert.deepEqual([me.theme_mode, me.accent], ['dark', 'violet']);
   await denied(tok.view, 'PATCH', '/me/appearance', { theme_mode: 'neon' });
+  await ok(tok.view, 'PATCH', '/me/appearance', { accent: 'h210' });              // a hue picked on the colour bar
+  assert.equal((await ok(tok.view, 'GET', '/me')).accent, 'h210');
+  await denied(tok.view, 'PATCH', '/me/appearance', { accent: '#ff0000' });
 });
 
 test('channel counts cover every visible expense and what waits on me', async () => {
