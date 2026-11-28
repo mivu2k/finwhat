@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MODE, api, errMsg } from '../../lib/api';
 import { useT } from '../../lib/i18n';
-import { Alert, Avatar, Button, Chips, Empty, Field, HeroPanel, IconButton, Screen, SectionTitle, Sheet, Skeleton, StatusPill, ago, money, radius, shadow, useTheme } from '../../lib/ui';
+import { Alert, Avatar, BottomSheet, Button, Chips, Empty, Field, HeroPanel, IconButton, Screen, SectionTitle, Sheet, Skeleton, StatusPill, ago, money, radius, shadow, useTheme } from '../../lib/ui';
 import type { Status } from '../../lib/workflow';
 
 type Ch = { parent_id?: string | null; id: string; workspace_id: string; name: string; approval_required: boolean; role: string; pending_count: number; unpaid_count: number;
@@ -49,18 +49,19 @@ export default function Channels() {
         <Text accessibilityRole="header" style={{ color: t.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.5, flex: 1 }}>ExpenseChat<Text style={{ color: t.primary }}>.</Text></Text>
         <IconButton name="add" color={t.onHero} bg={t.primary} label="New workspace, channel or join" onPress={() => setSheet(true)} />
       </View>
-      {creating && (
-        <View style={{ marginHorizontal: 16, marginBottom: 8, padding: 14, gap: 10, backgroundColor: t.card, borderRadius: 20 }}>
-          <Text style={{ color: t.text, fontWeight: '800' }}>
-            {creating.kind === 'workspace' ? tr('New workspace') : creating.kind === 'join' ? 'Join with a code' : `${tr('New channel')} · ${creating.ws.name}`}
+      {/* a pop-up sheet, so the list doesn't jump down */}
+      <BottomSheet visible={!!creating} onClose={() => { setCreating(null); setName(''); }}>
+        {creating && <>
+          <Text accessibilityRole="header" style={{ color: t.text, fontSize: 18, fontWeight: '800' }}>
+            {creating.kind === 'workspace' ? tr('New workspace') : creating.kind === 'join' ? 'Join with a code' : `${tr('New channel')} in ${creating.ws.name}`}
           </Text>
           <Field autoFocus placeholder={creating.kind === 'workspace' ? 'Organization name' : creating.kind === 'join' ? 'Invite code' : 'e.g. Site expenses'} autoCapitalize={creating.kind === 'join' ? 'characters' : 'sentences'} value={name} onChangeText={setName} onSubmitEditing={create} />
           <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'flex-end' }}>
             <Button kind="text" small title={tr('Cancel')} onPress={() => { setCreating(null); setName(''); }} />
             <Button small title={creating.kind === 'join' ? 'Continue' : tr('Add')} disabled={!name.trim()} onPress={create} />
           </View>
-        </View>
-      )}
+        </>}
+      </BottomSheet>
       <SectionList
         sections={data.map(w => {
           const shown = w.channels.filter(c => filter === 'all' || (filter === 'pending' ? Number(c.pending_count) > 0 : Number(c.unpaid_count) > 0));
