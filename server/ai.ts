@@ -10,10 +10,32 @@ export type AiConfig = {
   extract: { provider: string; url?: string | null; model?: string | null; key?: string | null };
   transcribe: { provider: string; url?: string | null; model?: string | null; key?: string | null };
 };
+const G = process.env.GEMINI_API_KEY;
 export const envAiConfig = (): AiConfig => ({
-  extract: { provider: process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'none', model: process.env.EXTRACT_MODEL, key: process.env.ANTHROPIC_API_KEY },
-  transcribe: { provider: process.env.TRANSCRIBE_PROVIDER === 'builtin' ? 'builtin' : process.env.OPENAI_API_KEY ? 'openai' : 'none', url: process.env.TRANSCRIBE_URL, model: process.env.TRANSCRIBE_MODEL, key: process.env.OPENAI_API_KEY },
+  extract: process.env.ANTHROPIC_API_KEY ? { provider: 'anthropic', model: process.env.EXTRACT_MODEL, key: process.env.ANTHROPIC_API_KEY }
+    : G ? { provider: 'gemini', model: process.env.GEMINI_MODEL, key: G } : { provider: 'none' },
+  transcribe: process.env.TRANSCRIBE_PROVIDER === 'builtin' ? { provider: 'builtin' }
+    : process.env.OPENAI_API_KEY ? { provider: 'openai', url: process.env.TRANSCRIBE_URL, model: process.env.TRANSCRIBE_MODEL, key: process.env.OPENAI_API_KEY }
+    : G ? { provider: 'gemini', model: process.env.GEMINI_MODEL, key: G } : { provider: 'none' },
 });
+
+/**
+ * Gemini's own API (not its OpenAI-compatible one): one key reads photos, PDFs and voice notes.
+ * Fixed Google address; GEMINI_BASE_URL exists only so tests can point it at a local stand-in.
+ */
+async function gemini(cfg: { model?: string | null; key?: string | null }, parts: unknown[], json: boolean, timeoutMs = 300e3) {
+  const base = unslash(process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta');
+  const res = await safeFetch(`${base}/models/${encodeURIComponent(cfg.model || 'gemini-2.5-flash')}:generateContent`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key ?? '' }, signal: AbortSignal.timeout(timeoutMs),
+    body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { temperature: 0, ...(json && { responseMimeType: 'application/json' }) } }),
+  });
+  if (!res.ok) throw new Error(`the AI server answered ${res.status}`);
+  const j = await res.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+  const out = j.candidates?.[0]?.content?.parts?.map(p => p.text ?? '').join('') ?? '';
+  if (!out) throw new Error('the AI server sent an empty reply');
+  return out;
+}
+const inline = (path: string, mime: string) => ({ inline_data: { mime_type: mime, data: readFileSync(path).toString('base64') } });
 /**
  * Workspace admins type AI addresses, and anyone can create a workspace, so those addresses must not reach the server's
  * own network: loopback, private, link-local and other internal ranges are refused unless the operator lists the host
@@ -50,6 +72,10 @@ const bearer = (key?: string | null): Record<string, string> => (key ? { Authori
 const unslash = (u: string) => u.replace(/\/+$/, '');
 
 export async function transcribe(cfg: AiConfig['transcribe'], path: string, mime: string, fileName: string): Promise<{ text: string; language?: string }> {
+  if (cfg.provider === 'gemini') {
+    const j = JSON.parse(await gemini(cfg, [inline(path, mime), { text: 'Transcribe this expense voice note exactly, in the language spoken (English, Urdu or mixed; Urdu in Urdu script). Reply with JSON only: {"text": "...", "language": "en" | "ur"}' }], true));
+    return { text: String(j.text ?? '').trim(), language: j.language };
+  }
   if (cfg.provider === 'builtin') return (await import('./whisper.ts')).transcribeLocal(path);
   const form = new FormData();
   form.append('file', new Blob([readFileSync(path)], { type: mime }), fileName);
@@ -127,6 +153,7 @@ async function chat(cfg: AiConfig['extract'], messages: unknown[], schema?: obje
 /** A tiny request, to prove the settings work. */
 export async function testExtract(cfg: AiConfig['extract']) {
   if (cfg.provider === 'openai') { await chat(cfg, [{ role: 'user', content: 'Reply with the word OK.' }], undefined, 60e3); return; }
+  if (cfg.provider === 'gemini') { await gemini(cfg, [{ text: 'Reply with the word OK.' }], false, 60e3); return; }
   const client = new Anthropic({ apiKey: cfg.key ?? undefined, baseURL: cfg.url || undefined, timeout: 60e3, fetch: safeFetch });
   await client.messages.create({ model: cfg.model || 'claude-opus-5-5', max_tokens: 5, messages: [{ role: 'user', content: 'Reply with the word OK.' }] });
 }
@@ -146,6 +173,10 @@ export async function extract(cfg: AiConfig['extract'], input: {
     ...input.texts.map((t, i) => `Transcript ${i + 1}:\n${t}`),
   ].join('\n');
 
+  if (cfg.provider === 'gemini') { // photos and PDFs both go inline
+    const reply = `${prompt}\nReply with JSON only: { "fields": { ${FIELD_NAMES.map(n => `"${n}": { "value": ..., "confidence": 0-1 }`).join(', ')} }, "line_items": [{ "description": ..., "amount": ... }] }`;
+    return normalizeExtraction(await gemini(cfg, [...input.files.map(f => inline(f.path, f.mime)), { text: reply }], true));
+  }
   if (cfg.provider === 'openai') {
     // PDFs aren't part of the OpenAI-compatible format, so they're left out here; images and transcripts are sent
     const images = input.files.filter(f => f.mime.startsWith('image/'));

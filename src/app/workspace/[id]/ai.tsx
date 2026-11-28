@@ -10,7 +10,7 @@ const READ = [
   { id: 'none', name: 'Off', provider: 'none', url: '', model: '', hint: 'People fill in expenses by hand.' },
   { id: 'claude', name: 'Claude', provider: 'anthropic', url: '', model: 'claude-opus-5-5', hint: 'Cloud. Reads photos and PDFs. Needs an Anthropic API key. Receipts are sent to Anthropic.' },
   { id: 'openai', name: 'ChatGPT (OpenAI)', provider: 'openai', url: 'https://api.openai.com/v1', model: 'gpt-4o-mini', hint: 'Cloud. Needs an OpenAI API key (platform.openai.com). Reads photos; PDFs are not supported here. Receipts are sent to OpenAI.' },
-  { id: 'gemini', name: 'Gemini', provider: 'openai', url: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash', hint: 'Cloud. Needs a Google AI Studio API key (aistudio.google.com). Reads photos; PDFs are not supported here. Receipts are sent to Google.' },
+  { id: 'gemini', name: 'Gemini', provider: 'gemini', url: '', model: 'gemini-2.5-flash', hint: 'Cloud, with a free tier. Needs a Google AI Studio API key (aistudio.google.com). Reads photos and PDFs. Receipts are sent to Google.' },
   { id: 'deepseek', name: 'DeepSeek', provider: 'openai', url: 'https://api.deepseek.com/v1', model: 'deepseek-chat', hint: 'Cloud, low cost. Needs a DeepSeek API key. Text only: it reads voice-note transcripts and typed notes, not photos or PDFs.' },
   { id: 'kimi', name: 'Kimi (Moonshot)', provider: 'openai', url: 'https://api.moonshot.ai/v1', model: 'kimi-latest', hint: 'Cloud. Needs a Moonshot API key (platform.moonshot.ai). Reads photos; PDFs are not supported here. Use api.moonshot.cn for a China account.' },
   { id: 'ollama', name: 'Ollama (local)', provider: 'openai', url: 'http://localhost:11434/v1', model: 'llava', hint: 'Runs on your own machine; nothing leaves it. Use a vision model to read photos. PDFs are not supported.' },
@@ -20,6 +20,7 @@ const READ = [
 const HEAR = [
   { id: 'none', name: 'Off', provider: 'none', url: '', model: '', hint: 'Voice notes stay playable, with no text.' },
   { id: 'openai', name: 'OpenAI Whisper', provider: 'openai', url: 'https://api.openai.com/v1/audio/transcriptions', model: 'whisper-1', hint: 'Cloud. Needs an OpenAI API key. Audio is sent to OpenAI.' },
+  { id: 'gemini', name: 'Gemini', provider: 'gemini', url: '', model: 'gemini-2.5-flash', hint: 'Cloud, with a free tier. The same Google AI Studio key as for reading receipts. English and Urdu. Audio is sent to Google.' },
   { id: 'builtin', name: 'Built-in (this server)', provider: 'builtin', url: '', model: '', hint: 'Free and private: Whisper runs inside the ExpenseChat server, English and Urdu. First use downloads the model (about 250 MB); a 20-second note takes roughly 15-30 seconds on a CPU.' },
   { id: 'groq', name: 'Groq Whisper', provider: 'openai', url: 'https://api.groq.com/openai/v1/audio/transcriptions', model: 'whisper-large-v3', hint: 'Cloud, fast and low cost. Needs a Groq API key. Audio is sent to Groq.' },
   { id: 'custom', name: 'Local or other', provider: 'openai', url: 'http://localhost:8000/v1/audio/transcriptions', model: 'whisper-1', hint: 'Any Whisper-compatible server, such as speaches or whisper.cpp. Use its full transcription address.' },
@@ -38,7 +39,7 @@ function Section({ title, list, conf, choice, onChoose, onChange, keyPlaceholder
       <Chips value={choice} onChange={v => v && onChoose(v)} options={list.map(x => ({ id: x.id, name: x.name }))} />
       <Text style={{ color: t.muted, fontSize: 13 }}>{opt.hint}</Text>
       {conf.provider !== 'none' && conf.provider !== 'builtin' && <>
-        {choice !== 'claude' && <Field label="Server address" icon="server-outline" autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="http://192.168.0.10:11434/v1" value={conf.url} onChangeText={url => onChange({ ...conf, url })} />}
+        {choice !== 'claude' && choice !== 'gemini' && <Field label="Server address" icon="server-outline" autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="http://192.168.0.10:11434/v1" value={conf.url} onChangeText={url => onChange({ ...conf, url })} />}
         <Field label="Model" icon="hardware-chip-outline" autoCapitalize="none" autoCorrect={false} placeholder="Model name" value={conf.model} onChangeText={model => onChange({ ...conf, model })} />
         <Field label="API key" icon="key-outline" autoCapitalize="none" autoCorrect={false} secureTextEntry
           placeholder={conf.has_key && !conf.clear_key ? 'Saved. Leave empty to keep it' : keyPlaceholder} value={conf.key} onChangeText={key => onChange({ ...conf, key, clear_key: false })} />

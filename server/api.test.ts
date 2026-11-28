@@ -602,6 +602,38 @@ test('unanswered item questions remind after 24 h and escalate to owners after 4
   assert.equal(await mine(tok.head), 1);                    // owner told at 48 h
 });
 
+test('Gemini reads PDFs and transcribes voice notes with one key', async () => {
+  const seen: any[] = [];
+  const fake = createServer((rq, rs) => {
+    let b = ''; rq.on('data', d => { b += d; }); rq.on('end', () => {
+      const body = JSON.parse(b); const parts = body.contents[0].parts;
+      seen.push({ url: rq.url, key: rq.headers['x-goog-api-key'], mimes: parts.filter((p: any) => p.inline_data).map((p: any) => p.inline_data.mime_type) });
+      const audio = parts.some((p: any) => p.inline_data?.mime_type?.startsWith('audio/'));
+      const text = audio ? '{"text":"taxi 600","language":"en"}' : '{"fields":{"title":{"value":"Invoice","confidence":0.9},"amount":{"value":412,"confidence":0.95}},"line_items":[{"description":"Stand","amount":45}]}';
+      rs.setHeader('Content-Type', 'application/json'); rs.end(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }));
+    });
+  }).listen(0);
+  process.env.GEMINI_BASE_URL = `http://127.0.0.1:${(fake.address() as AddressInfo).port}/v1beta`;
+  process.env.AI_ALLOWED_HOSTS = '127.0.0.1';
+  try {
+    const w = (await ok(tok.head, 'POST', '/workspaces', { name: 'Gem' })).id;
+    const c = (await ok(tok.head, 'POST', `/workspaces/${w}/channels`, { name: 'G' })).id;
+    await denied(tok.head, 'PUT', `/workspaces/${w}/ai`, { extract: { provider: 'gemini' }, transcribe: { provider: 'none' } }); // needs a key
+    await ok(tok.head, 'PUT', `/workspaces/${w}/ai`, { extract: { provider: 'gemini', key: 'g-key', model: 'gemini-2.5-flash' }, transcribe: { provider: 'gemini', key: 'g-key' } });
+    const { id } = await ok(tok.head, 'POST', `/channels/${c}/threads`, { source_type: 'photo' });
+    const up = (mime: string, name: string) => fetch(`${base}/threads/${id}/attachments?name=${name}`, { method: 'POST', headers: { Authorization: `Bearer ${tok.head}`, 'Content-Type': mime }, body: '%PDF-1.4 fake' });
+    assert.equal((await up('application/pdf', 'inv.pdf')).status, 200);
+    const r = await ok(tok.head, 'POST', `/threads/${id}/extract`);
+    assert.equal(r.fields.amount.value, 412);
+    assert.equal(r.line_items[0].description, 'Stand');
+    assert.equal((await up('audio/webm', 'note.webm')).status, 200);
+    for (let i = 0; i < 50 && !(await ok(tok.head, 'GET', `/threads/${id}/messages`)).some((m: any) => /Transcript.*taxi 600/.test(m.body)); i++) await new Promise(res => setTimeout(res, 50));
+    assert.ok((await ok(tok.head, 'GET', `/threads/${id}/messages`)).some((m: any) => /Transcript.*taxi 600/.test(m.body)));
+    assert.ok(seen.some(x => x.mimes.includes('application/pdf')) && seen.some(x => x.mimes.includes('audio/webm')));
+    assert.ok(seen.every(x => x.key === 'g-key' && /gemini-2\.5-flash:generateContent/.test(x.url)));
+  } finally { delete process.env.GEMINI_BASE_URL; delete process.env.AI_ALLOWED_HOSTS; fake.close(); }
+});
+
 test('appearance is saved with the profile', async () => {
   assert.equal((await ok(tok.view, 'GET', '/me')).theme_mode, 'system');
   await ok(tok.view, 'PATCH', '/me/appearance', { theme_mode: 'dark', accent: 'violet' });

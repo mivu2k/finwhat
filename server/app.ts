@@ -322,6 +322,7 @@ export function createApp(pool: Pool) {
     if (url && !/^https?:\/\/\S+$/.test(url)) fail(400, 'the address must start with http:// or https://');
     if (url) await assertAiAddress(url).catch(e => fail(400, (e as Error).message));
     if (provider === 'openai' && !url && !x?.key && !x?.has_key) fail(400, 'give the server address, or an API key for OpenAI');
+    if (provider === 'gemini' && !x?.key && !x?.has_key) fail(400, 'paste your Gemini API key (from aistudio.google.com)');
     return { provider, url, model, key: String(x?.key ?? '').trim() };
   };
   /** Blank key keeps the saved one; clear_key removes it. */
@@ -330,7 +331,7 @@ export function createApp(pool: Pool) {
     // workspace admin typed (anyone can create a workspace, so that would hand the operator's key to any server)
     const saved = await one(pool, 'SELECT extract_key, transcribe_key FROM ai_settings WHERE workspace_id = ?', [wsId]);
     const old = { extract: { key: unseal(saved?.extract_key ?? null) }, transcribe: { key: unseal(saved?.transcribe_key ?? null) } };
-    const ex = await cleanAi(body.extract, ['none', 'anthropic', 'openai']), tr = await cleanAi(body.transcribe, ['none', 'openai', 'builtin']);
+    const ex = await cleanAi(body.extract, ['none', 'anthropic', 'openai', 'gemini']), tr = await cleanAi(body.transcribe, ['none', 'openai', 'builtin', 'gemini']);
     return { extract: { ...ex, key: body.extract?.clear_key ? null : ex.key || old.extract.key || null }, transcribe: { ...tr, key: body.transcribe?.clear_key ? null : tr.key || old.transcribe.key || null } };
   };
   app.put('/workspaces/:id/ai', auth, json, r(async req => {
