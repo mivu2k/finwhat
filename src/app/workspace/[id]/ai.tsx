@@ -58,7 +58,9 @@ export default function AiSettings() {
   const [hearChoice, setHearChoice] = useState('none');
   const [fromEnv, setFromEnv] = useState(false);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false); // the connection test (can take a while)
+  const [saving, setSaving] = useState(false); // saving never waits for the test
+  const [saved, setSaved] = useState(false);
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
@@ -85,10 +87,10 @@ export default function AiSettings() {
     setBusy(false);
   }
   async function save() {
-    setBusy(true);
-    try { await api('PUT', `/workspaces/${id}/ai`, body); setFromEnv(false); Alert.alert('AI settings saved'); }
+    setSaving(true); setSaved(false);
+    try { await api('PUT', `/workspaces/${id}/ai`, body); setFromEnv(false); setSaved(true); }
     catch (e) { Alert.alert('Error', errMsg(e)); }
-    setBusy(false);
+    setSaving(false);
   }
   return (
     <Screen>
@@ -97,7 +99,7 @@ export default function AiSettings() {
           The server makes these calls, so &quot;localhost&quot; means the computer running the API, not your phone.{fromEnv ? ' Currently using the server\'s default settings.' : ''}
         </Text>
         <Section title="Reading receipts and voice text" list={READ} conf={read} choice={readChoice} keyPlaceholder={readChoice === 'ollama' || readChoice === 'lmstudio' ? 'Usually not needed' : 'Paste your key'}
-          onChoose={c => { setReadChoice(c); setRead(pick(READ, read, c)); setTest(null); }} onChange={c => { setRead(c); setTest(null); }} />
+          onChoose={c => { setReadChoice(c); setRead(pick(READ, read, c)); setTest(null); setSaved(false); }} onChange={c => { setRead(c); setTest(null); setSaved(false); }} />
         {read.provider !== 'none' && <Button kind="ghost" icon="flash-outline" title="Test connection" busy={busy} onPress={runTest} />}
         {test && (
           <View accessibilityLiveRegion="polite" style={{ backgroundColor: test.ok ? t.primarySoft : t.dangerSoft, borderRadius: radius.md, padding: 12 }}>
@@ -105,8 +107,9 @@ export default function AiSettings() {
           </View>
         )}
         <Section title="Voice to text" list={HEAR} conf={hear} choice={hearChoice} keyPlaceholder={hearChoice === 'custom' ? 'Usually not needed' : 'Paste your key'}
-          onChoose={c => { setHearChoice(c); setHear(pick(HEAR, hear, c)); }} onChange={setHear} />
-        <Button icon="save-outline" title="Save" busy={busy} onPress={save} />
+          onChoose={c => { setHearChoice(c); setHear(pick(HEAR, hear, c)); setSaved(false); }} onChange={c => { setHear(c); setSaved(false); }} />
+        <Button icon="save-outline" title="Save" busy={saving} onPress={save} />
+        {saved && <Text accessibilityLiveRegion="polite" style={{ color: t.primaryDark, fontWeight: '600', textAlign: 'center' }}>Saved. New voice notes and receipts use these settings.</Text>}
       </ScrollView>
     </Screen>
   );
