@@ -118,7 +118,7 @@ export function createApp(pool: Pool) {
   app.set('trust proxy', 'loopback');
   app.use((req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Access-Control-Allow-Origin': process.env.CORS_ORIGIN ?? '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-      'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS' });
+      'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS' });
     if (req.method === 'OPTIONS') return res.sendStatus(204);
     next();
   });
