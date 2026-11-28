@@ -11,7 +11,7 @@ import { ExpenseSheet } from '../../../components/ExpenseSheet';
 import { Alert, Chips, Screen, confirmAsync, okToSubmit, useTheme } from '../../../lib/ui';
 
 export default function NewExpense() {
-  const { id, kind } = useLocalSearchParams<{ id: string; kind?: string }>();
+  const { id, kind, view: startView } = useLocalSearchParams<{ id: string; kind?: string; view?: string }>();
   const [advance, setAdvance] = useState(kind === 'advance');
   const uid = useUserId();
   const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
@@ -24,7 +24,7 @@ export default function NewExpense() {
   const insets = useSafeAreaInsets();
   const t = useTheme();
   const [templates, setTemplates] = useState<{ id: string; name: string; data: Partial<FormValues> }[]>([]);
-  const [view, setView] = useState<'form' | 'sheet'>('form');
+  const [view, setView] = useState<'form' | 'sheet'>(startView === 'text' || startView === 'sheet' ? 'sheet' : 'form');
   const [initial, setInitial] = useState<{ key: string; values: Partial<FormValues> }>({ key: 'blank', values: {} });
   const loadTemplates = () => { api('GET', `/channels/${id}/templates`).then(setTemplates).catch(() => {}); };
   useEffect(loadTemplates, [id]);
@@ -77,7 +77,7 @@ export default function NewExpense() {
               value={advance ? 'advance' : 'expense'} onChange={x => x && setAdvance(x === 'advance')} />
           </View>
         )}
-        {view === 'sheet' ? <ExpenseSheet role={channel.my_role} uid={uid} channelId={id} workspaceId={channel.workspace_id} currency={channel.base_currency} onDone={() => router.back()} /> : <>
+        {view === 'sheet' ? <ExpenseSheet startTyping={startView === 'text'} role={channel.my_role} uid={uid} channelId={id} workspaceId={channel.workspace_id} currency={channel.base_currency} onDone={() => router.back()} /> : <>
         {advance && members.length > 1 && (
           <View style={{ marginBottom: 20 }}>
             <Chips label="Given to" options={members} value={holder ?? uid} onChange={h => h && setHolder(h)} />

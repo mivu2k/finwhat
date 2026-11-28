@@ -169,6 +169,7 @@ export default function ChannelThreads() {
       {canCreate ? (
         <View style={{ flexDirection: 'row', gap: 8, padding: 10, paddingBottom: 14 + insets.bottom, backgroundColor: t.card, borderTopWidth: 1, borderColor: t.border }}>
           {([['add-circle-outline', 'New', t.primary, () => router.push(`/channel/${id}/new`)],
+            ['chatbox-ellipses-outline', 'Text', t.primary, () => router.push(`/channel/${id}/new?view=text`)],
             ['mic-outline', 'Voice', t.primary, () => router.push(`/channel/${id}/voice`)],
             ['camera-outline', 'Photo', t.primary, () => setPhotoSheet(true)]] as const).map(([icon, label, color, go]) => (
             <Pressable key={label} accessibilityRole="button" accessibilityLabel={label === 'New' ? 'New expense or advance' : `New expense by ${label.toLowerCase()}`} disabled={busy} onPress={go}

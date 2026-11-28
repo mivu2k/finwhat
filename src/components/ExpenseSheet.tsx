@@ -4,7 +4,8 @@ import { Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimens
 import { useFocusEffect } from 'expo-router';
 import { api, errMsg, send, uuid } from '../lib/api';
 import type { Role } from '../lib/workflow';
-import { Alert, Button, IconButton, Sheet, amountText, useTheme, type IconName } from '../lib/ui';
+import { parseQuickList } from '../lib/quickList';
+import { Alert, Button, Field, IconButton, Sheet, amountText, useTheme, type IconName } from '../lib/ui';
 
 type Row = { key: string; kind: 'expense' | 'advance'; date: string; title: string; vendor: string; category_id: string | null; amount: string; method: string | null };
 const METHODS: [string, string][] = [['cash', 'Cash'], ['bank_transfer', 'Bank'], ['card', 'Card'], ['wallet', 'Wallet']];
@@ -14,9 +15,17 @@ const num = (x: string) => Number(x.replace(/,/g, ''));
 const filled = (r: Row) => !!(r.title.trim() || r.vendor.trim() || r.amount);
 const problemOf = (r: Row) => !(num(r.amount) > 0) ? 'amount' : !/^\d{4}-\d{2}-\d{2}$/.test(r.date) ? 'date (YYYY-MM-DD)' : !r.title.trim() && !r.vendor.trim() ? 'description' : '';
 
-export function ExpenseSheet({ channelId, workspaceId, currency, onDone, role, uid }: { channelId: string; workspaceId: string; currency: string; onDone: () => void; role: Role; uid: string }) {
+export function ExpenseSheet({ channelId, workspaceId, currency, onDone, role, uid, startTyping }: { channelId: string; workspaceId: string; currency: string; onDone: () => void; role: Role; uid: string; startTyping?: boolean }) {
   const t = useTheme();
   const [rows, setRows] = useState<Row[]>([blank(), blank(), blank()]);
+  const [typed, setTyped] = useState<string | null>(startTyping ? '' : null); // "lunch 400 / taxi 600": one expense per line
+  const parsed = typed ? parseQuickList(typed) : { items: [], bad: [] };
+  const addTyped = () => {
+    setRows(rs => { const kept = rs.filter(filled), last = kept.at(-1);
+      const add = parsed.items.map(i => ({ ...blank(last), title: i.description, amount: i.amount.toFixed(2) }));
+      return [...kept, ...add, blank(add.at(-1) ?? last)]; });
+    setTyped(null);
+  };
   const [cats, setCats] = useState<{ id: string; name: string }[]>([]);
   const [pick, setPick] = useState<null | { key: string; col: 'kind' | 'category_id' | 'method' }>(null);
   const [busy, setBusy] = useState(false);
@@ -67,6 +76,19 @@ export function ExpenseSheet({ channelId, workspaceId, currency, onDone, role, u
 
   return (
     <View style={{ gap: 14 }}>
+      {typed == null ? (
+        <Button small kind="text" icon="create-outline" title="Type a list instead, like “lunch 400”" onPress={() => setTyped('')} style={{ alignSelf: 'flex-start' }} />
+      ) : (
+        <View style={{ gap: 10, backgroundColor: t.card, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: t.border }}>
+          <Field autoFocus multiline label="One expense per line: what, then how much" value={typed} onChangeText={setTyped} placeholder={'lunch 400\ntaxi 600'} />
+          {parsed.items.length > 0 && <Text style={{ color: t.text, fontSize: 13 }}>{parsed.items.length} expenses · {currency} {amountText(parsed.items.reduce((a, i) => a + i.amount, 0))}</Text>}
+          {parsed.bad.length > 0 && <Text style={{ color: t.warn, fontSize: 13 }}>No amount found in: {parsed.bad.join(', ')}</Text>}
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
+            <Button small kind="text" title="Cancel" onPress={() => setTyped(null)} />
+            <Button small icon="add" title={`Add ${parsed.items.length || ''} rows`} disabled={!parsed.items.length} onPress={addTyped} />
+          </View>
+        </View>
+      )}
       {narrow ? (
       <View style={{ borderWidth: 1, borderColor: t.border, borderRadius: 12, overflow: 'hidden', backgroundColor: t.card }}>
         {rows.map((r, n) => {
