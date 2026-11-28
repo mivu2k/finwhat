@@ -73,7 +73,7 @@ export default function Profile() {
         </Card>
         <Card style={{ gap: 16 }}>
           <H>Appearance</H>
-          <Chips label="Theme" value={look.mode} onChange={m => m && setAppearance({ mode: m })}
+          <Chips label="Theme" value={look.mode} onChange={m => { if (!m) return; setAppearance({ mode: m }); api('PATCH', '/me/appearance', { theme_mode: m }).catch(() => {}); }}
             options={[{ id: 'system' as ThemeMode, name: 'Same as device', icon: 'phone-portrait-outline' }, { id: 'light' as ThemeMode, name: 'Light', icon: 'sunny-outline' }, { id: 'dark' as ThemeMode, name: 'Dark', icon: 'moon-outline' }]} />
           <View style={{ gap: 8 }}>
             <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600' }}>Accent colour</Text>
@@ -81,7 +81,7 @@ export default function Profile() {
               {Object.entries(ACCENTS).map(([id, a]) => {
                 const on = look.accent === id;
                 return (
-                  <Pressable key={id} accessibilityRole="radio" accessibilityLabel={a.name} accessibilityState={{ checked: on }} onPress={() => setAppearance({ accent: id })}
+                  <Pressable key={id} accessibilityRole="radio" accessibilityLabel={a.name} accessibilityState={{ checked: on }} onPress={() => { setAppearance({ accent: id }); api('PATCH', '/me/appearance', { accent: id }).catch(() => {}); }}
                     style={{ alignItems: 'center', gap: 4, minWidth: 52 }}>
                     <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: a.light.primary, alignItems: 'center', justifyContent: 'center',
                       borderWidth: 3, borderColor: on ? t.text : 'transparent' }}>
@@ -93,7 +93,7 @@ export default function Profile() {
               })}
             </View>
           </View>
-          <Text style={{ color: t.faint, fontSize: 12 }}>Saved on this device. Status colours stay the same so everyone reads them alike.</Text>
+          <Text style={{ color: t.faint, fontSize: 12 }}>Saved with your profile, so it follows you to every device. Status colours stay the same so everyone reads them alike.</Text>
         </Card>
         {MODE === 'local' ? (
           <Card>

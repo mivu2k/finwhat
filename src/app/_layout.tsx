@@ -5,7 +5,7 @@ import { ActivityIndicator, AppState, View } from 'react-native';
 import { AuthProvider, useAuth } from '../lib/auth';
 import { flushOutbox } from '../lib/api';
 import { setLang, useT } from '../lib/i18n';
-import { FeedbackHost, IconButton, useIsDark, useTheme } from '../lib/ui';
+import { FeedbackHost, IconButton, setAppearance, useIsDark, useTheme } from '../lib/ui';
 
 function Root() {
   const { user, loading } = useAuth();
@@ -17,6 +17,8 @@ function Root() {
   const navTheme = { ...base, colors: { ...base.colors, background: t.bg, card: t.bg, primary: t.primary, text: t.text, border: t.border } };
 
   useEffect(() => { if (user?.language) setLang(user.language); }, [user?.language]);
+  // the saved choice from the profile wins over this device's last one
+  useEffect(() => { if (user?.theme_mode || user?.accent) setAppearance({ ...(user.theme_mode && { mode: user.theme_mode }), ...(user.accent && { accent: user.accent }) }); }, [user?.theme_mode, user?.accent]);
   // replay offline actions: on start, when the app returns to the foreground, and every 15s
   useEffect(() => {
     if (!user) return;

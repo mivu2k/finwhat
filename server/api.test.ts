@@ -548,6 +548,14 @@ test('security audit regressions: delegation revoke, scoped duplicate notice, fo
   await denied(tok.head, 'POST', `/workspaces/${w}/budgets`, { scope: 'category', target: foreign, amount: 1 });
 });
 
+test('appearance is saved with the profile', async () => {
+  assert.equal((await ok(tok.view, 'GET', '/me')).theme_mode, 'system');
+  await ok(tok.view, 'PATCH', '/me/appearance', { theme_mode: 'dark', accent: 'violet' });
+  const me = await ok(tok.view, 'GET', '/me');
+  assert.deepEqual([me.theme_mode, me.accent], ['dark', 'violet']);
+  await denied(tok.view, 'PATCH', '/me/appearance', { theme_mode: 'neon' });
+});
+
 test('channel counts cover every visible expense and what waits on me', async () => {
   const w = (await ok(tok.head, 'POST', '/workspaces', { name: 'Counts' })).id;
   const c = (await ok(tok.head, 'POST', `/workspaces/${w}/channels`, { name: 'K' })).id;

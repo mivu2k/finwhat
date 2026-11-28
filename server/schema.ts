@@ -330,4 +330,6 @@ export const MIGRATIONS = [
     'ALTER TABLE threads ADD COLUMN line_items JSON NULL',
     'ALTER TABLE thread_messages ADD COLUMN item_id VARCHAR(40) NULL',
     'ALTER TABLE users ADD COLUMN tokens_after BIGINT NULL',
+    'ALTER TABLE users ADD COLUMN theme_mode VARCHAR(10) NULL',
+    'ALTER TABLE users ADD COLUMN accent VARCHAR(20) NULL',
 ];
