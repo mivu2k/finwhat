@@ -9,8 +9,10 @@ type Conf = { provider: string; url: string; model: string; key: string; has_key
 const READ = [
   { id: 'none', name: 'Off', provider: 'none', url: '', model: '', hint: 'People fill in expenses by hand.' },
   { id: 'claude', name: 'Claude', provider: 'anthropic', url: '', model: 'claude-opus-5-5', hint: 'Cloud. Reads photos and PDFs. Needs an Anthropic API key. Receipts are sent to Anthropic.' },
-  { id: 'openai', name: 'OpenAI', provider: 'openai', url: 'https://api.openai.com/v1', model: '', hint: 'Cloud. Needs an OpenAI API key and a vision model name. Receipts are sent to OpenAI.' },
+  { id: 'openai', name: 'ChatGPT (OpenAI)', provider: 'openai', url: 'https://api.openai.com/v1', model: 'gpt-4o-mini', hint: 'Cloud. Needs an OpenAI API key (platform.openai.com). Reads photos; PDFs are not supported here. Receipts are sent to OpenAI.' },
   { id: 'gemini', name: 'Gemini', provider: 'openai', url: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash', hint: 'Cloud. Needs a Google AI Studio API key (aistudio.google.com). Reads photos; PDFs are not supported here. Receipts are sent to Google.' },
+  { id: 'deepseek', name: 'DeepSeek', provider: 'openai', url: 'https://api.deepseek.com/v1', model: 'deepseek-chat', hint: 'Cloud, low cost. Needs a DeepSeek API key. Text only: it reads voice-note transcripts and typed notes, not photos or PDFs.' },
+  { id: 'kimi', name: 'Kimi (Moonshot)', provider: 'openai', url: 'https://api.moonshot.ai/v1', model: 'kimi-latest', hint: 'Cloud. Needs a Moonshot API key (platform.moonshot.ai). Reads photos; PDFs are not supported here. Use api.moonshot.cn for a China account.' },
   { id: 'ollama', name: 'Ollama (local)', provider: 'openai', url: 'http://localhost:11434/v1', model: 'llava', hint: 'Runs on your own machine; nothing leaves it. Use a vision model to read photos. PDFs are not supported.' },
   { id: 'lmstudio', name: 'LM Studio (local)', provider: 'openai', url: 'http://localhost:1234/v1', model: '', hint: 'Runs on your own machine; nothing leaves it. Use the model name shown in LM Studio. PDFs are not supported.' },
   { id: 'custom', name: 'Other', provider: 'openai', url: '', model: '', hint: 'Any OpenAI-compatible server: address ending in /v1, a model name, and a key if it needs one.' },
@@ -18,6 +20,7 @@ const READ = [
 const HEAR = [
   { id: 'none', name: 'Off', provider: 'none', url: '', model: '', hint: 'Voice notes stay playable, with no text.' },
   { id: 'openai', name: 'OpenAI Whisper', provider: 'openai', url: 'https://api.openai.com/v1/audio/transcriptions', model: 'whisper-1', hint: 'Cloud. Needs an OpenAI API key. Audio is sent to OpenAI.' },
+  { id: 'groq', name: 'Groq Whisper', provider: 'openai', url: 'https://api.groq.com/openai/v1/audio/transcriptions', model: 'whisper-large-v3', hint: 'Cloud, fast and low cost. Needs a Groq API key. Audio is sent to Groq.' },
   { id: 'custom', name: 'Local or other', provider: 'openai', url: 'http://localhost:8000/v1/audio/transcriptions', model: 'whisper-1', hint: 'Any Whisper-compatible server, such as speaches or whisper.cpp. Use its full transcription address.' },
 ];
 const guess = (c: Conf, list: typeof READ) => list.find(x => x.provider === c.provider && x.url === c.url && x.id !== 'custom')?.id
@@ -60,7 +63,7 @@ export default function AiSettings() {
     api('GET', `/workspaces/${id}/ai`).then(r => {
       const a = { ...r.extract, key: '' }, b = { ...r.transcribe, key: '' };
       setRead(a); setHear(b); setFromEnv(r.from_env);
-      setReadChoice(guess(a, READ)); setHearChoice(b.provider === 'none' ? 'none' : b.url && !b.url.includes('api.openai.com') ? 'custom' : 'openai');
+      setReadChoice(guess(a, READ)); setHearChoice(guess(b, HEAR));
     }).catch(e => setError(errMsg(e)));
   }, [id]);
   if (error) return <Screen><Text style={{ color: t.danger, padding: 16 }}>{error}</Text></Screen>;

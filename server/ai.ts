@@ -117,7 +117,11 @@ export async function extract(cfg: AiConfig['extract'], input: {
     if (!images.length && !input.texts.length) throw new Error('this AI can read photos and text, not PDFs: attach a photo of the receipt, or use Claude');
     const parts = [{ type: 'text', text: `${prompt}\nReply with JSON only: { "fields": { ${FIELD_NAMES.map(n => `"${n}": { "value": ..., "confidence": 0-1 }`).join(', ')} }, "line_items": [{ "description": ..., "amount": ... }] }` },
       ...images.map(f => ({ type: 'image_url', image_url: { url: `data:${f.mime};base64,${readFileSync(f.path).toString('base64')}` } }))];
-    return normalizeExtraction(await chat(cfg, [{ role: 'user', content: parts }], SCHEMA));
+    try { return normalizeExtraction(await chat(cfg, [{ role: 'user', content: parts }], SCHEMA)); }
+    catch (e) { // text-only models (DeepSeek, most local ones) refuse image input with a 400
+      if (images.length && /answered 4(00|22)/.test((e as Error).message)) throw new Error('this AI model cannot read photos: choose one that can (Claude, ChatGPT, Gemini, Kimi, or a local vision model), or type the details');
+      throw e;
+    }
   }
   const content: Anthropic.Beta.BetaContentBlockParam[] = [];
   for (const f of input.files) {

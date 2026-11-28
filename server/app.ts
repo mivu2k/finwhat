@@ -188,10 +188,11 @@ export function createApp(pool: Pool) {
     if (!texts.length && !files.length && !notes.length) fail(400, 'nothing to extract from: add a voice note, photo or comment first');
     const cats = await rows(pool, 'SELECT k.id, k.name FROM categories k JOIN channels c ON c.workspace_id = k.workspace_id WHERE c.id = ?', [t.channel_id]);
     const me = await one(pool, 'SELECT default_currency FROM users WHERE id = ?', [req.uid]);
+    // the AI's own failure reason reaches the person (wrong key, model can't see photos...), not a bare 500
     const result = await extract(ai.extract, { texts: [...texts, ...notes], files, categories: cats.map(c => c.name),
-      defaultCurrency: me.default_currency, today: new Date().toISOString().slice(0, 10) });
+      defaultCurrency: me.default_currency, today: new Date().toISOString().slice(0, 10) }).catch(e => fail(502, `AI: ${(e as Error).message}`.slice(0, 300)));
     await pool.query('INSERT INTO extractions (id, thread_id, fields, line_items, model, created_by) VALUES (?,?,?,?,?,?)',
-      [randomUUID(), threadId, JSON.stringify(result.fields), JSON.stringify(result.line_items), process.env.EXTRACT_MODEL ?? 'claude-opus-5-5', req.uid]);
+      [randomUUID(), threadId, JSON.stringify(result.fields), JSON.stringify(result.line_items), ai.extract.model ?? process.env.EXTRACT_MODEL ?? 'claude-opus-5-5', req.uid]);
     const catName = String(result.fields.category.value ?? '').toLowerCase();
     return { ...result, category_id: cats.find(c => c.name.toLowerCase() === catName)?.id ?? null };
   }));
