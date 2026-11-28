@@ -15,21 +15,21 @@ import { LABEL } from './workflow';
 // Flat surfaces: tone steps between ground, card and surface instead of gradients and heavy shadows.
 // Radius: 10/14/20/pill. Spacing: multiples of 4. Type: 28 title, 20 section, 16 list title, 15 body, 13 secondary, 12 caption.
 const light = {
-  bg: '#E9ECF0', card: '#E9ECF0', surface: '#E2E6EB', text: '#17191C', muted: '#4F5761', faint: '#7B848F', border: '#D3D9E0',
-  neuLight: '#FFFFFF', neuDark: '#C3CAD3',
+  bg: '#EEF2F6', card: 'rgba(255,255,255,0.62)', surface: 'rgba(255,255,255,0.4)', text: '#14171B', muted: '#4A525C', faint: '#727B86', border: 'rgba(20,23,27,0.10)',
+  glassEdge: 'rgba(255,255,255,0.75)', glassShadow: 'rgba(31,41,55,0.12)', blobA: '#7DD3C8', blobB: '#A5B4FC', blobC: '#FBCFE8',
   primary: '#0F766E', primaryDark: '#0B524D', primarySoft: '#DDF1EE', primaryText: '#FFFFFF',
   accent: '#3E6373', danger: '#C02B2B', dangerSoft: '#FBE6E4', warn: '#8A5A00', warnSoft: '#FCEFCF',
-  bubbleMe: '#DDF1EE', bubble: '#E9ECF0', chatBg: '#E9ECF0', shadow: '#2A2416',
-  container: '#E9ECF0', containerHigh: '#E2E6EB', primaryContainer: '#0F766E', onPrimaryContainer: '#FFFFFF',
+  bubbleMe: '#DDF1EE', bubble: '#FFFFFF', chatBg: '#EEF2F6', shadow: '#2A2416',
+  container: '#FFFFFF', containerHigh: '#F3F5F8', primaryContainer: '#0F766E', onPrimaryContainer: '#FFFFFF',
   navy: '#17191C', onNavy: '#FFFFFF', hero: ['#0F766E', '#0F766E'] as [string, string], onHero: '#FFFFFF',
 };
 const dark: typeof light = {
-  bg: '#1F2328', card: '#1F2328', surface: '#1A1D21', text: '#ECEDEE', muted: '#A9AFB6', faint: '#838A93', border: '#2C3137',
-  neuLight: '#2A2F35', neuDark: '#121417',
+  bg: '#0D1117', card: 'rgba(255,255,255,0.07)', surface: 'rgba(255,255,255,0.04)', text: '#EEF0F2', muted: '#AEB5BD', faint: '#868E97', border: 'rgba(255,255,255,0.10)',
+  glassEdge: 'rgba(255,255,255,0.14)', glassShadow: 'rgba(0,0,0,0.45)', blobA: '#0F766E', blobB: '#3730A3', blobC: '#9D174D',
   primary: '#3CC4B4', primaryDark: '#A8EBE2', primarySoft: '#123A36', primaryText: '#062421',
   accent: '#A6CCDF', danger: '#FF8E86', dangerSoft: '#3D1D1B', warn: '#F2C14E', warnSoft: '#3A2F12',
-  bubbleMe: '#123A36', bubble: '#1F2328', chatBg: '#1F2328', shadow: '#000000',
-  container: '#1F2328', containerHigh: '#1A1D21', primaryContainer: '#3CC4B4', onPrimaryContainer: '#062421',
+  bubbleMe: '#123A36', bubble: '#1B2028', chatBg: '#0D1117', shadow: '#000000',
+  container: '#161B22', containerHigh: '#1B2028', primaryContainer: '#3CC4B4', onPrimaryContainer: '#062421',
   navy: '#ECEDEE', onNavy: '#101214', hero: ['#14524C', '#14524C'], onHero: '#FFFFFF',
 };
 export type Theme = typeof light;
@@ -73,14 +73,14 @@ export function useTheme(): Theme {
   return themes.get(k)!;
 }
 export const radius = { sm: 10, md: 14, lg: 20, pill: 999 };
-// ───── neumorphism: a surface is the ground colour, lifted by a light shadow top-left and a dark one bottom-right,
-// or pressed in with the same two shadows inside. Text keeps full contrast; focus keeps a visible accent border.
-/** Raised surface (cards, buttons, chips). */
-export const raised = (t: Theme, d = 6): ViewStyle => ({ backgroundColor: t.card,
-  boxShadow: `${-d}px ${-d}px ${d * 2}px ${t.neuLight}, ${d}px ${d}px ${d * 2}px ${t.neuDark}` } as ViewStyle);
-/** Pressed-in surface (text fields, the selected option, a pressed button). */
-export const inset = (t: Theme, d = 4): ViewStyle => ({ backgroundColor: t.card,
-  boxShadow: `inset ${d}px ${d}px ${d * 2}px ${t.neuDark}, inset ${-d}px ${-d}px ${d * 2}px ${t.neuLight}` } as ViewStyle);
+// ───── glassmorphism: frosted, translucent panels over a soft coloured backdrop (Screen draws it).
+// The blur is real on the web (backdrop-filter); on phones the panels are translucent without blur.
+const blur = { backdropFilter: 'blur(18px) saturate(160%)', WebkitBackdropFilter: 'blur(18px) saturate(160%)' } as unknown as ViewStyle;
+/** Glass panel (cards, buttons, chips). `d` is kept for call sites: a bigger value floats a little higher. */
+export const raised = (t: Theme, d = 6): ViewStyle => ({ backgroundColor: t.card, borderWidth: 1, borderColor: t.glassEdge, ...blur,
+  boxShadow: `0 ${d}px ${d * 4}px ${t.glassShadow}` } as ViewStyle);
+/** Recessed glass (text fields, the selected option, a pressed button): clearer and flat. */
+export const inset = (t: Theme, _d = 4): ViewStyle => ({ backgroundColor: t.surface, borderWidth: 1, borderColor: t.glassEdge, ...blur } as ViewStyle);
 /** Card surface: raised. */
 export const shadow = (t: Theme): ViewStyle => raised(t);
 export const glass = shadow;
@@ -209,7 +209,7 @@ export function Field({ label, icon, right, ...props }: TextInputProps & { label
       {label ? <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600', letterSpacing: 0.3 }}>{label}</Text> : null}
       <View style={[{ flexDirection: 'row', alignItems: props.multiline ? 'flex-start' : 'center', gap: 10, minHeight: 56,
         ...inset(t), borderRadius: radius.md, paddingHorizontal: 14,
-        borderWidth: 1.5, borderColor: focus ? t.primary : 'transparent' }, props.style as ViewStyle]}>
+        borderWidth: 1.5, borderColor: focus ? t.primary : t.glassEdge }, props.style as ViewStyle]}>
         {icon && <Ionicons name={icon} size={18} color={t.faint} style={props.multiline ? { marginTop: 14 } : undefined} />}
         <TextInput accessibilityLabel={label ?? props.placeholder} placeholderTextColor={t.faint} {...props}
           onFocus={e => { setFocus(true); props.onFocus?.(e); }} onBlur={e => { setFocus(false); props.onBlur?.(e); }}
@@ -285,10 +285,24 @@ export function DateField({ label, value, onChangeText, optional, style }: {
   );
 }
 
+/** Three soft colour fields behind the glass; without them frosted panels have nothing to frost. */
+function Backdrop() {
+  const t = useTheme();
+  const blob = (c: string, pos: ViewStyle, size: number): ViewStyle => ({ position: 'absolute', width: size, height: size, borderRadius: size / 2, backgroundColor: c,
+    opacity: Platform.OS === 'web' ? 0.55 : 0.18, ...(Platform.OS === 'web' ? ({ filter: 'blur(80px)' } as object) : {}), ...pos });
+  return (
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+      <View style={blob(t.blobA, { top: -120, left: -100 }, 420)} />
+      <View style={blob(t.blobB, { top: '35%', right: -140 }, 460)} />
+      <View style={blob(t.blobC, { bottom: -160, left: '20%' }, 400)} />
+    </View>
+  );
+}
 export function Screen({ children, bg }: { children: ReactNode; bg?: string }) {
   const t = useTheme();
   return (
-    <View style={{ flex: 1, backgroundColor: bg ?? t.bg }}>
+    <View style={{ flex: 1, backgroundColor: bg ?? t.bg, overflow: 'hidden' }}>
+      {!bg && <Backdrop />}
       <View style={{ flex: 1, width: '100%', maxWidth: 960, alignSelf: 'center' }}>{children}</View>
     </View>
   );
@@ -369,7 +383,7 @@ export function BottomSheet({ visible, onClose, children }: { visible: boolean; 
         <Animated.View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#0B152480', opacity: anim }}>
           <Pressable accessibilityLabel="Close" onPress={onClose} style={{ flex: 1 }} />
         </Animated.View>
-        <Animated.View style={{ backgroundColor: t.card, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20, paddingBottom: 24 + insets.bottom, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center',
+        <Animated.View style={{ backgroundColor: t.container, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20, paddingBottom: 24 + insets.bottom, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center',
           transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [420, 0] }) }] }}>
           <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: t.border, alignSelf: 'center' }} />
           {children}
