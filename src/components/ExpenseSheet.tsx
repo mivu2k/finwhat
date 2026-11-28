@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { api, errMsg, send, uuid } from '../lib/api';
 import type { Role } from '../lib/workflow';
-import { Alert, BottomSheet, Button, DateField, Sheet, amountText, radius, useTheme, type IconName } from '../lib/ui';
+import { Alert, BottomSheet, Button, DateField, Sheet, amountText, inset, radius, raised, useTheme, type IconName } from '../lib/ui';
 
 type Row = { key: string; kind: 'expense' | 'advance'; date: string; title: string; vendor: string; category_id: string | null; amount: string; method: string | null };
 const METHODS: [string, string][] = [['cash', 'Cash'], ['bank_transfer', 'Bank'], ['card', 'Card'], ['wallet', 'Wallet']];
@@ -56,7 +56,7 @@ export function ExpenseSheet({ channelId, workspaceId, currency, onDone, role, u
   const chip = (label: string, icon: IconName, onPress: () => void, a11y: string, on = false) => (
     <Pressable accessibilityRole="button" accessibilityLabel={a11y} onPress={onPress}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 34, paddingHorizontal: 10, borderRadius: radius.pill,
-        borderWidth: 1.5, borderColor: on ? t.warn : t.border, backgroundColor: on ? t.warnSoft : pressed ? t.surface : 'transparent' })}>
+        ...(pressed ? inset(t, 3) : raised(t, 3)), ...(on && { backgroundColor: t.warnSoft }) })}>
       <Ionicons name={icon} size={13} color={on ? t.warn : t.muted} />
       <Text style={{ color: on ? t.warn : t.text, fontSize: 12, fontWeight: '600' }}>{label}</Text>
     </Pressable>
@@ -68,7 +68,7 @@ export function ExpenseSheet({ channelId, workspaceId, currency, onDone, role, u
   // a stack of mini receipts: what and how much on one line, the details as chips under it
   return (
     <View style={{ gap: 14 }}>
-      <View style={{ backgroundColor: t.card, borderRadius: 18, borderWidth: 1, borderColor: t.border, overflow: 'hidden' }}>
+      <View style={{ ...raised(t), borderRadius: 18 }}>
         {rows.map((r, n) => {
           const p = filled(r) && problemOf(r);
           return (
@@ -98,7 +98,7 @@ export function ExpenseSheet({ channelId, workspaceId, currency, onDone, role, u
             </View>
           );
         })}
-        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, backgroundColor: t.surface }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, margin: 8, borderRadius: 12, ...inset(t, 3) }}>
           <Text style={{ flex: 1, color: t.text, fontWeight: '700' }}>{used.length} {used.length === 1 ? 'expense' : 'expenses'}{used.some(r => r.kind === 'advance') ? ` · ${used.filter(r => r.kind === 'advance').length} advances` : ''}</Text>
           <Text style={{ color: t.text, fontWeight: '800', fontSize: 20, fontVariant: ['tabular-nums'] }}>{currency} {amountText(total)}</Text>
         </View>

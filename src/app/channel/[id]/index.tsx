@@ -8,7 +8,7 @@ import { useChannel } from '../../../lib/useChannel';
 import { useUserId } from '../../../lib/auth';
 import { useT } from '../../../lib/i18n';
 import { isApprover, type Status } from '../../../lib/workflow';
-import { Button, Field, Skeleton, Alert, Chips, Empty, IconButton, Screen, Sheet, useTheme } from '../../../lib/ui';
+import { Button, Field, Skeleton, Alert, Chips, Empty, IconButton, Screen, Sheet, inset, raised, useTheme } from '../../../lib/ui';
 import { FeedMessage } from '../../../components/FeedMessage';
 import { parseQuickList } from '../../../lib/quickList';
 import { Ionicons } from '@expo/vector-icons';
@@ -191,14 +191,14 @@ export default function ChannelThreads() {
       />
       {canCreate ? (
         // a chat box: type "lunch 400" (or "lunch 400, taxi 600") and send; camera, mic and the full form sit beside it
-        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, padding: 8, paddingBottom: 10 + insets.bottom, backgroundColor: t.card, borderTopWidth: 1, borderColor: t.border }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10, padding: 10, paddingBottom: 12 + insets.bottom, backgroundColor: t.card }}>
           <Pressable accessibilityRole="button" accessibilityLabel="Open a form: full expense, several at once, or an advance" onPress={() => setFormMenu(true)}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, height: 44, paddingHorizontal: 12, borderRadius: 22,
-              backgroundColor: pressed ? t.border : t.surface })}>
+              ...(pressed ? inset(t, 3) : raised(t, 3)) })}>
             <Ionicons name="document-text-outline" size={17} color={t.primary} />
             <Text style={{ color: t.text, fontWeight: '700', fontSize: 13 }}>Form</Text>
           </Pressable>
-          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', backgroundColor: t.surface, borderRadius: 22, paddingLeft: 14, paddingRight: 4, minHeight: 44 }}>
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', ...inset(t, 3), borderRadius: 22, paddingLeft: 14, paddingRight: 4, minHeight: 44 }}>
             <TextInput value={quick} onChangeText={setQuick} placeholder="lunch 400, taxi 600" placeholderTextColor={t.faint} multiline
               accessibilityLabel="Type an expense, like lunch 400" onSubmitEditing={quickSend} blurOnSubmit numberOfLines={1}
               style={[{ flex: 1, color: t.text, fontSize: 16, paddingVertical: 11, maxHeight: 120 }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null]} />

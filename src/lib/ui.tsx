@@ -4,7 +4,6 @@ import { createElement, useEffect, useState, useSyncExternalStore, type Componen
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, onOutboxChange } from './api';
 import { useT } from './i18n';
@@ -16,19 +15,21 @@ import { LABEL } from './workflow';
 // Flat surfaces: tone steps between ground, card and surface instead of gradients and heavy shadows.
 // Radius: 10/14/20/pill. Spacing: multiples of 4. Type: 28 title, 20 section, 16 list title, 15 body, 13 secondary, 12 caption.
 const light = {
-  bg: '#F6F5F1', card: '#FFFFFF', surface: '#EFEDE7', text: '#17191C', muted: '#5B6169', faint: '#8A9098', border: '#E3E0D8',
+  bg: '#E9ECF0', card: '#E9ECF0', surface: '#E2E6EB', text: '#17191C', muted: '#4F5761', faint: '#7B848F', border: '#D3D9E0',
+  neuLight: '#FFFFFF', neuDark: '#C3CAD3',
   primary: '#0F766E', primaryDark: '#0B524D', primarySoft: '#DDF1EE', primaryText: '#FFFFFF',
   accent: '#3E6373', danger: '#C02B2B', dangerSoft: '#FBE6E4', warn: '#8A5A00', warnSoft: '#FCEFCF',
-  bubbleMe: '#DDF1EE', bubble: '#FFFFFF', chatBg: '#F6F5F1', shadow: '#2A2416',
-  container: '#FFFFFF', containerHigh: '#EFEDE7', primaryContainer: '#0F766E', onPrimaryContainer: '#FFFFFF',
+  bubbleMe: '#DDF1EE', bubble: '#E9ECF0', chatBg: '#E9ECF0', shadow: '#2A2416',
+  container: '#E9ECF0', containerHigh: '#E2E6EB', primaryContainer: '#0F766E', onPrimaryContainer: '#FFFFFF',
   navy: '#17191C', onNavy: '#FFFFFF', hero: ['#0F766E', '#0F766E'] as [string, string], onHero: '#FFFFFF',
 };
 const dark: typeof light = {
-  bg: '#101214', card: '#1C1F23', surface: '#262A2F', text: '#ECEDEE', muted: '#A9AFB6', faint: '#808790', border: '#343A40',
+  bg: '#1F2328', card: '#1F2328', surface: '#1A1D21', text: '#ECEDEE', muted: '#A9AFB6', faint: '#838A93', border: '#2C3137',
+  neuLight: '#2A2F35', neuDark: '#121417',
   primary: '#3CC4B4', primaryDark: '#A8EBE2', primarySoft: '#123A36', primaryText: '#062421',
   accent: '#A6CCDF', danger: '#FF8E86', dangerSoft: '#3D1D1B', warn: '#F2C14E', warnSoft: '#3A2F12',
-  bubbleMe: '#123A36', bubble: '#1C1F23', chatBg: '#101214', shadow: '#000000',
-  container: '#1C1F23', containerHigh: '#262A2F', primaryContainer: '#3CC4B4', onPrimaryContainer: '#062421',
+  bubbleMe: '#123A36', bubble: '#1F2328', chatBg: '#1F2328', shadow: '#000000',
+  container: '#1F2328', containerHigh: '#1A1D21', primaryContainer: '#3CC4B4', onPrimaryContainer: '#062421',
   navy: '#ECEDEE', onNavy: '#101214', hero: ['#14524C', '#14524C'], onHero: '#FFFFFF',
 };
 export type Theme = typeof light;
@@ -72,15 +73,23 @@ export function useTheme(): Theme {
   return themes.get(k)!;
 }
 export const radius = { sm: 10, md: 14, lg: 20, pill: 999 };
-/** Card surface with a soft blue shadow. */
-export const shadow = (t: Theme): ViewStyle => ({ backgroundColor: t.card, shadowColor: t.shadow, shadowOpacity: 0.05, shadowRadius: 6, shadowOffset: { width: 0, height: 1 }, elevation: 1 });
+// ───── neumorphism: a surface is the ground colour, lifted by a light shadow top-left and a dark one bottom-right,
+// or pressed in with the same two shadows inside. Text keeps full contrast; focus keeps a visible accent border.
+/** Raised surface (cards, buttons, chips). */
+export const raised = (t: Theme, d = 6): ViewStyle => ({ backgroundColor: t.card,
+  boxShadow: `${-d}px ${-d}px ${d * 2}px ${t.neuLight}, ${d}px ${d}px ${d * 2}px ${t.neuDark}` } as ViewStyle);
+/** Pressed-in surface (text fields, the selected option, a pressed button). */
+export const inset = (t: Theme, d = 4): ViewStyle => ({ backgroundColor: t.card,
+  boxShadow: `inset ${d}px ${d}px ${d * 2}px ${t.neuDark}, inset ${-d}px ${-d}px ${d * 2}px ${t.neuLight}` } as ViewStyle);
+/** Card surface: raised. */
+export const shadow = (t: Theme): ViewStyle => raised(t);
 export const glass = shadow;
 const float = (t: Theme): ViewStyle => ({ shadowColor: t.shadow, shadowOpacity: 0.22, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 6 });
 
 /** The rounded blue panel used at the top of key screens. */
 export function HeroPanel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const t = useTheme();
-  return <LinearGradient colors={t.hero} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[{ borderRadius: 24, padding: 18, gap: 14 }, style]}>{children}</LinearGradient>;
+  return <View style={[{ borderRadius: 24, padding: 18, gap: 14, ...raised(t) }, style]}>{children}</View>;
 }
 
 /** Section title with a count badge, as in lists. */
@@ -165,14 +174,14 @@ export function Button({ title, onPress, kind = 'primary', disabled, busy, icon,
   style?: StyleProp<ViewStyle>;
 }) {
   const t = useTheme();
-  const bg = { primary: 'transparent', ghost: t.primarySoft, danger: t.dangerSoft, text: 'transparent' }[kind];
-  const fg = { primary: t.onHero, ghost: t.primaryDark, danger: t.danger, text: t.primary }[kind];
+  const fg = { primary: t.primaryText, ghost: t.primary, danger: t.danger, text: t.primary }[kind];
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={title} disabled={disabled || busy} onPress={onPress}
-      style={({ pressed }) => [{ minHeight: small ? 40 : 52, paddingHorizontal: small ? 14 : 20, borderRadius: radius.md, overflow: 'hidden',
-        flexDirection: 'row', gap: 8, justifyContent: 'center', alignItems: 'center', backgroundColor: bg,
-        opacity: disabled ? 0.45 : pressed ? 0.8 : 1 }, style]}>
-      {kind === 'primary' && <LinearGradient colors={t.hero} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />}
+      style={({ pressed }) => [{ minHeight: small ? 40 : 52, paddingHorizontal: small ? 14 : 20, borderRadius: radius.md,
+        flexDirection: 'row', gap: 8, justifyContent: 'center', alignItems: 'center', opacity: disabled ? 0.45 : 1,
+        // raised at rest, pressed in while held; the primary button keeps the accent fill so the main action stands out
+        ...(kind === 'text' ? {} : pressed ? inset(t, small ? 3 : 4) : raised(t, small ? 3 : 5)),
+        ...(kind === 'primary' && { backgroundColor: t.primary }) }, style]}>
       {busy ? <ActivityIndicator color={fg} /> : <>
         {icon && <Ionicons name={icon} size={small ? 16 : 18} color={fg} />}
         <Text style={{ color: fg, fontWeight: '700', fontSize: small ? 13 : 15, flexShrink: 1 }}>{title}</Text>
@@ -186,7 +195,7 @@ export function IconButton({ name, onPress, label, color, size = 22, bg }: { nam
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6}
       style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
-        backgroundColor: bg ?? (pressed ? t.surface : 'transparent') })}>
+        ...(bg ? { ...(pressed ? inset(t, 3) : raised(t, 3)), backgroundColor: bg } : { backgroundColor: pressed ? t.surface : 'transparent' }) })}>
       <Ionicons name={name} size={size} color={color ?? t.text} />
     </Pressable>
   );
@@ -199,8 +208,8 @@ export function Field({ label, icon, right, ...props }: TextInputProps & { label
     <View style={{ gap: 6 }}>
       {label ? <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600', letterSpacing: 0.3 }}>{label}</Text> : null}
       <View style={[{ flexDirection: 'row', alignItems: props.multiline ? 'flex-start' : 'center', gap: 10, minHeight: 56,
-        backgroundColor: t.card, borderRadius: radius.md, paddingHorizontal: 14,
-        borderWidth: 1.5, borderColor: focus ? t.primary : t.border }, props.style as ViewStyle]}>
+        ...inset(t), borderRadius: radius.md, paddingHorizontal: 14,
+        borderWidth: 1.5, borderColor: focus ? t.primary : 'transparent' }, props.style as ViewStyle]}>
         {icon && <Ionicons name={icon} size={18} color={t.faint} style={props.multiline ? { marginTop: 14 } : undefined} />}
         <TextInput accessibilityLabel={label ?? props.placeholder} placeholderTextColor={t.faint} {...props}
           onFocus={e => { setFocus(true); props.onFocus?.(e); }} onBlur={e => { setFocus(false); props.onBlur?.(e); }}
@@ -223,7 +232,7 @@ export function DateField({ label, value, onChangeText, optional, style }: {
 }) {
   const t = useTheme();
   const quick: [string, string][] = [['Today', isoDay(0)], ['Yesterday', isoDay(-1)], ...(optional ? [['In 7 days', isoDay(7)] as [string, string]] : [])];
-  const box: ViewStyle = { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, backgroundColor: t.card, borderRadius: radius.md, paddingHorizontal: 14, borderWidth: 1.5, borderColor: t.border };
+  const box: ViewStyle = { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, ...inset(t), borderRadius: radius.md, paddingHorizontal: 14 };
   const onPick = (_: unknown, d?: Date) => d && onChangeText(fromDate(d));
   let input: ReactNode;
   if (Platform.OS === 'web') {
@@ -261,8 +270,7 @@ export function DateField({ label, value, onChangeText, optional, style }: {
           const on = value === d;
           return (
             <Pressable key={name} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onChangeText(d)}
-              style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center', borderWidth: 1.5,
-                borderColor: on ? t.primary : t.border, backgroundColor: on ? t.primarySoft : 'transparent' }}>
+              style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center', ...(on ? inset(t, 3) : raised(t, 3)) }}>
               <Text style={{ color: on ? t.primaryDark : t.text, fontSize: 13, fontWeight: on ? '700' : '500' }}>{name}</Text>
             </Pressable>
           );
@@ -435,7 +443,7 @@ export function OutboxBanner() {
 
 // one line that scrolls sideways (filters on small screens), or wrapped lines
 const ChipsWrap = ({ children }: { children: ReactNode }) => <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityRole="radiogroup">{children}</View>;
-const ChipsScroll = ({ children }: { children: ReactNode }) => <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }} accessibilityRole="radiogroup">{children}</ScrollView>;
+const ChipsScroll = ({ children }: { children: ReactNode }) => <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10, padding: 8 }} style={{ marginHorizontal: -8, marginVertical: -8 }} accessibilityRole="radiogroup">{children}</ScrollView>;
 export function Chips<T extends string>({ options, value, onChange, label, scroll }: {
   options: { id: T; name: string; icon?: IconName }[]; value: T | null; onChange: (v: T | null) => void; label?: string; scroll?: boolean;
 }) {
@@ -451,7 +459,7 @@ export function Chips<T extends string>({ options, value, onChange, label, scrol
             <Pressable key={o.id} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => onChange(on ? null : o.id)}
  
               style={({ pressed }) => ({ minHeight: 40, flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 14, borderRadius: radius.pill,
-                borderWidth: 1.5, borderColor: on ? t.primary : t.border, backgroundColor: on ? t.primarySoft : pressed ? t.surface : 'transparent' })}>
+                ...(on || pressed ? inset(t, 3) : raised(t, 3)) })}>
               {on ? <Ionicons name="checkmark" size={16} color={t.primary} /> : o.icon && <Ionicons name={o.icon} size={16} color={t.muted} />}
               <Text style={{ color: on ? t.primaryDark : t.text, fontWeight: on ? '700' : '500', fontSize: 13 }}>{o.name}</Text>
             </Pressable>

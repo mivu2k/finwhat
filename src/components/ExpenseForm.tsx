@@ -4,7 +4,7 @@ import { Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { api, type Field as AiField, type Thread } from '../lib/api';
 import { useT } from '../lib/i18n';
-import { amountText, BottomSheet, Button, DateField, Field, Sheet, radius, useTheme, type IconName } from '../lib/ui';
+import { amountText, BottomSheet, Button, DateField, Field, Sheet, inset, radius, raised, useTheme, type IconName } from '../lib/ui';
 
 export type FormValues = Pick<Thread, 'title' | 'amount' | 'currency' | 'expense_date' | 'category_id' | 'vendor'
   | 'payment_method' | 'tag' | 'notes' | 'due_date' | 'fx_rate' | 'line_items'>;
@@ -81,7 +81,7 @@ export function ExpenseForm({ workspaceId, baseCurrency, initial, confidence, su
   const chip = (icon: IconName, label: string, onPress: () => void, warn = false) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: radius.pill,
-        borderWidth: 1.5, borderColor: warn ? t.warn : t.border, backgroundColor: pressed ? t.surface : 'transparent' })}>
+        ...(pressed ? inset(t, 3) : raised(t, 3)), borderWidth: warn ? 1.5 : 0, borderColor: t.warn })}>
       <Ionicons name={icon} size={15} color={t.muted} />
       <Text style={{ color: t.text, fontSize: 13, fontWeight: '600' }}>{label}</Text>
       <Ionicons name="chevron-down" size={13} color={t.faint} />
@@ -100,7 +100,7 @@ export function ExpenseForm({ workspaceId, baseCurrency, initial, confidence, su
       )}
 
       {/* the receipt */}
-      <View style={{ backgroundColor: t.card, borderRadius: 18, borderWidth: 1, borderColor: low('amount') ? t.warn : t.border, overflow: 'hidden' }}>
+      <View style={{ ...raised(t), borderRadius: 18, borderWidth: low('amount') ? 1.5 : 0, borderColor: t.warn }}>
         <View style={{ flexDirection: 'row', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 2 }}>
           <Text style={{ flex: 1, color: t.muted, fontSize: 12, fontWeight: '600' }}>{advance ? 'Advance for' : 'What'}</Text>
           <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600' }}>Amount</Text>
@@ -144,7 +144,7 @@ export function ExpenseForm({ workspaceId, baseCurrency, initial, confidence, su
             <Text style={{ color: t.primary, fontWeight: '600' }}>Add line</Text>
           </Pressable>
         )}
-        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, backgroundColor: t.surface, gap: 6 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, margin: 8, borderRadius: 12, ...inset(t, 3), gap: 6 }}>
           <Text style={{ flex: 1, color: t.text, fontWeight: '700', fontSize: 15 }}>{filled.length > 1 ? `Total · ${filled.length} lines` : 'Total'}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel={`Currency ${v.currency}, change`} onPress={() => setSheet('currency')} hitSlop={8}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
