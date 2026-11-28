@@ -7,11 +7,12 @@ import { useUserId } from '../../../lib/auth';
 import { useChannel } from '../../../lib/useChannel';
 import { useT } from '../../../lib/i18n';
 import { ExpenseForm, type FormValues } from '../../../components/ExpenseForm';
+import { ExpenseSheet } from '../../../components/ExpenseSheet';
 import { Alert, Chips, Screen, confirmAsync, okToSubmit, useTheme } from '../../../lib/ui';
 
 export default function NewExpense() {
   const { id, kind } = useLocalSearchParams<{ id: string; kind?: string }>();
-  const advance = kind === 'advance';
+  const [advance, setAdvance] = useState(kind === 'advance');
   const uid = useUserId();
   const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
   const [holder, setHolder] = useState<string | null>(null);
@@ -23,10 +24,14 @@ export default function NewExpense() {
   const insets = useSafeAreaInsets();
   const t = useTheme();
   const [templates, setTemplates] = useState<{ id: string; name: string; data: Partial<FormValues> }[]>([]);
+  const [view, setView] = useState<'form' | 'sheet'>('form');
   const [initial, setInitial] = useState<{ key: string; values: Partial<FormValues> }>({ key: 'blank', values: {} });
   const loadTemplates = () => { api('GET', `/channels/${id}/templates`).then(setTemplates).catch(() => {}); };
   useEffect(loadTemplates, [id]);
   if (!channel) return null;
+  if (channel.my_role === 'viewer') return (
+    <Screen><View style={{ padding: 24 }}><Text style={{ color: t.muted, textAlign: 'center' }}>You can read this channel but not add expenses to it. Ask an owner to make you a member.</Text></View></Screen>
+  );
 
   async function saveTemplate(v: FormValues) {
     const name = v.title || v.vendor || 'Template';
@@ -61,8 +66,18 @@ export default function NewExpense() {
   return (
     <Screen>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'} keyboardVerticalOffset={insets.top + 56}>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 + insets.bottom, maxWidth: 640, width: '100%', alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
-        {advance && <Stack.Screen options={{ title: 'New advance' }} />}
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 + insets.bottom, maxWidth: view === 'sheet' ? 1100 : 640, width: '100%', alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
+        <Stack.Screen options={{ title: view === 'sheet' ? 'New entries' : advance ? 'New advance' : 'New expense' }} />
+        <View style={{ marginBottom: 20 }}>
+          <Chips label="Enter as" options={[{ id: 'form', name: 'Form' }, { id: 'sheet', name: 'Spreadsheet (many at once)' }]} value={view} onChange={x => x && setView(x as 'form' | 'sheet')} />
+        </View>
+        {view === 'form' && (
+          <View style={{ marginBottom: 20 }}>
+            <Chips label="Type" options={[{ id: 'expense', name: 'Expense', icon: 'receipt-outline' }, { id: 'advance', name: 'Advance', icon: 'wallet-outline' }]}
+              value={advance ? 'advance' : 'expense'} onChange={x => x && setAdvance(x === 'advance')} />
+          </View>
+        )}
+        {view === 'sheet' ? <ExpenseSheet role={channel.my_role} uid={uid} channelId={id} workspaceId={channel.workspace_id} currency={channel.base_currency} onDone={() => router.back()} /> : <>
         {advance && members.length > 1 && (
           <View style={{ marginBottom: 20 }}>
             <Chips label="Given to" options={members} value={holder ?? uid} onChange={h => h && setHolder(h)} />
@@ -81,9 +96,10 @@ export default function NewExpense() {
             </View>
           </View>
         )}
-        <ExpenseForm key={initial.key} advance={advance} extras={advance ? undefined : [{ label: 'Save as template', icon: 'bookmark-outline', onPress: saveTemplate }, { label: 'Repeat monthly', icon: 'repeat-outline', onPress: repeat }]} workspaceId={channel.workspace_id} baseCurrency={channel.base_currency} initial={initial.values}
+        <ExpenseForm key={initial.key + (advance ? 'a' : 'e')} advance={advance} extras={advance ? undefined : [{ label: 'Save as template', icon: 'bookmark-outline', onPress: saveTemplate }, { label: 'Repeat monthly', icon: 'repeat-outline', onPress: repeat }]} workspaceId={channel.workspace_id} baseCurrency={channel.base_currency} initial={initial.values}
           submitLabel={tr('Create & submit')} onSubmit={v => create(v, true)}
           secondary={{ label: tr('Save draft'), onPress: v => create(v, false) }} />
+        </>}
       </ScrollView>
       </KeyboardAvoidingView>
     </Screen>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Platform, ScrollView, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
@@ -7,7 +8,7 @@ import { MODE, api, errMsg } from '../../lib/api';
 import { dumpBackup, restoreBackup } from '../../lib/localBridge';
 import { useAuth } from '../../lib/auth';
 import { setLang, useT, type Lang } from '../../lib/i18n';
-import { Alert, Avatar, Button, Card, Chips, Field, H, Screen, confirmAsync, useTheme } from '../../lib/ui';
+import { ACCENTS, Alert, Avatar, Button, Card, Chips, Field, H, Screen, confirmAsync, setAppearance, useAppearance, useTheme, type ThemeMode } from '../../lib/ui';
 
 export default function Profile() {
   const t = useTheme();
@@ -16,6 +17,7 @@ export default function Profile() {
   const [name, setName] = useState('');
   const [currency, setCurrency] = useState('PKR');
   const [language, setLanguage] = useState<Lang>('en');
+  const look = useAppearance();
   useEffect(() => {
     api('GET', '/me').then(u => { setName(u.full_name ?? ''); setCurrency(u.default_currency); setLanguage(u.language); }).catch(() => {});
   }, []);
@@ -68,6 +70,30 @@ export default function Profile() {
           <Chips label={tr('Language')} options={[{ id: 'en' as Lang, name: 'English', icon: 'language-outline' }, { id: 'ur' as Lang, name: 'اردو', icon: 'language-outline' }]}
             value={language} onChange={v => v && setLanguage(v)} />
           <Button icon="save-outline" title={tr('Save')} onPress={save} />
+        </Card>
+        <Card style={{ gap: 16 }}>
+          <H>Appearance</H>
+          <Chips label="Theme" value={look.mode} onChange={m => m && setAppearance({ mode: m })}
+            options={[{ id: 'system' as ThemeMode, name: 'Same as device', icon: 'phone-portrait-outline' }, { id: 'light' as ThemeMode, name: 'Light', icon: 'sunny-outline' }, { id: 'dark' as ThemeMode, name: 'Dark', icon: 'moon-outline' }]} />
+          <View style={{ gap: 8 }}>
+            <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600' }}>Accent colour</Text>
+            <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+              {Object.entries(ACCENTS).map(([id, a]) => {
+                const on = look.accent === id;
+                return (
+                  <Pressable key={id} accessibilityRole="radio" accessibilityLabel={a.name} accessibilityState={{ checked: on }} onPress={() => setAppearance({ accent: id })}
+                    style={{ alignItems: 'center', gap: 4, minWidth: 52 }}>
+                    <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: a.light.primary, alignItems: 'center', justifyContent: 'center',
+                      borderWidth: 3, borderColor: on ? t.text : 'transparent' }}>
+                      {on && <Ionicons name="checkmark" size={20} color="#FFFFFF" />}
+                    </View>
+                    <Text style={{ color: on ? t.text : t.muted, fontSize: 12, fontWeight: on ? '700' : '500' }}>{a.name}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+          <Text style={{ color: t.faint, fontSize: 12 }}>Saved on this device. Status colours stay the same so everyone reads them alike.</Text>
         </Card>
         {MODE === 'local' ? (
           <Card>

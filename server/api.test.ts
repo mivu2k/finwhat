@@ -116,6 +116,36 @@ test('line items set the total and are validated', async () => {
   await ok(tok.mem, 'PATCH', `/threads/${id}`, { line_items: [] });
 });
 
+test('line items: per-item decisions, partial approval, item chat', async () => {
+  const { id } = await ok(tok.mem, 'POST', `/channels/${ch}/threads`, { title: 'Acme invoice', line_items: [
+    { description: 'Stand', amount: 45 }, { description: 'Monitor', amount: 320 }, { description: 'Hub', amount: 29 }] });
+  const [stand, monitor, hub] = (await ok(tok.mem, 'GET', `/threads/${id}`)).line_items.map((i: any) => i.id);
+  await denied(tok.acct, 'POST', `/threads/${id}/items/${hub}/decision`, { status: 'rejected', reason: 'dup' }); // draft
+  await ok(tok.mem, 'POST', `/threads/${id}/transition`, { to: 'submitted' });
+  await denied(tok.mem, 'POST', `/threads/${id}/items/${hub}/decision`, { status: 'approved' }); // not an approver
+  await denied(tok.acct, 'POST', `/threads/${id}/items/${hub}/decision`, { status: 'rejected' }); // no reason
+  await ok(tok.acct, 'POST', `/threads/${id}/items/${hub}/decision`, { status: 'rejected', reason: 'duplicate of Feb 3' });
+  await ok(tok.acct, 'POST', `/threads/${id}/items/${stand}/decision`, { status: 'approved' });
+  assert.equal(Number((await ok(tok.mem, 'GET', `/threads/${id}`)).amount), 365);
+  await ok(tok.acct, 'POST', `/threads/${id}/messages`, { body: 'Why a monitor?', item_id: monitor });
+  await denied(tok.acct, 'POST', `/threads/${id}/messages`, { body: 'x', item_id: 'nope' });
+  const msgs = await ok(tok.mem, 'GET', `/threads/${id}/messages`);
+  assert.equal(msgs.find((m: any) => m.body === 'Why a monitor?').item_id, monitor);
+  await ok(tok.acct, 'POST', `/threads/${id}/transition`, { to: 'approved' });
+  const t = await ok(tok.mem, 'GET', `/threads/${id}`);
+  assert.deepEqual(t.line_items.map((i: any) => i.status), ['approved', 'approved', 'rejected']);
+  assert.equal(Number(t.amount), 365);
+});
+
+test('only a channel owner or workspace admin deletes an expense', async () => {
+  const { id } = await ok(tok.mem, 'POST', `/channels/${ch}/threads`, { title: 'Delete me', amount: 10 });
+  await denied(tok.mem, 'DELETE', `/threads/${id}`);
+  await denied(tok.acct, 'DELETE', `/threads/${id}`);
+  await denied(tok.outsider, 'DELETE', `/threads/${id}`);
+  await ok(tok.head, 'DELETE', `/threads/${id}`);
+  await denied(tok.head, 'GET', `/threads/${id}`);
+});
+
 test('advance: handover, evidence required, cannot close until accounted, reports', async () => {
   const { id } = await ok(tok.mem, 'POST', `/channels/${ch}/threads`, { kind: 'advance', title: 'Site trip', amount: 1000, currency: 'PKR' });
   await ok(tok.mem, 'POST', `/threads/${id}/transition`, { to: 'submitted' });

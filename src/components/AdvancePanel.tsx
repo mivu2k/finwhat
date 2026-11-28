@@ -131,7 +131,8 @@ export function AdvancePanel({ thread, canAct, canReview, uid, isOwner, onChange
       {b.pending > 0 && <Text style={{ color: t.warn, fontSize: 13, fontWeight: '600' }}>{money(b.pending, cur)} of evidence is waiting for review.</Text>}
       {canAct && open && !adding && <Button small icon="add" title="Add evidence or returned cash" onPress={() => { setAmount(b.outstanding > 0 ? b.outstanding.toFixed(2) : ''); setAdding(true); }} />}
       {adding && (
-        <View style={{ gap: 12 }}>
+        <View style={{ gap: 14, backgroundColor: t.card, borderRadius: radius.md, padding: 14, borderWidth: 1, borderColor: t.border }}>
+          <Text accessibilityRole="header" style={{ color: t.text, fontSize: 15, fontWeight: '700' }}>{returned ? 'Record cash returned' : 'Add what was spent'}</Text>
           <Chips options={[{ id: 'expense' as const, name: 'Spent', icon: 'receipt-outline' as const }, { id: 'returned' as const, name: 'Cash returned', icon: 'cash-outline' as const }]}
             value={kind} onChange={k => k && setKind(k)} />
           {!returned && <Field label="What was it spent on?" placeholder="Fuel, site visit" value={description} onChangeText={setDescription} />}
@@ -148,9 +149,9 @@ export function AdvancePanel({ thread, canAct, canReview, uid, isOwner, onChange
             </View>
           )}
           {problem ? <Text style={{ color: t.muted, fontSize: 13 }}>{problem}</Text> : null}
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button small kind="ghost" title="Cancel" onPress={() => setAdding(false)} />
-            <Button small title="Save" busy={busy} disabled={!!problem} onPress={save} />
+          <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'flex-end' }}>
+            <Button small kind="text" title="Cancel" onPress={() => setAdding(false)} />
+            <Button small icon="checkmark" title={returned ? 'Save returned cash' : 'Save evidence'} busy={busy} disabled={!!problem} onPress={save} />
           </View>
         </View>
       )}

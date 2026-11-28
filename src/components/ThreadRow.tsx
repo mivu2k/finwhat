@@ -1,7 +1,7 @@
 import { Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import type { Thread } from '../lib/api';
-import { Avatar, StatusPill, ago, money, radius, shadow, useTheme } from '../lib/ui';
+import { Avatar, STATUS_COLOR, StatusPill, ago, money, radius, shadow, useTheme } from '../lib/ui';
 
 /** One record in a list. Two short lines that hold up at 320px wide: what and how much, then status and who. */
 export function ThreadRow({ item, showChannel }: { item: Thread; showChannel?: boolean }) {
@@ -10,7 +10,8 @@ export function ThreadRow({ item, showChannel }: { item: Thread; showChannel?: b
   const who = [showChannel && item.channel ? `#${item.channel.name}` : null, item.author?.full_name?.split(' ')[0], ago(item.created_at), replies ? `${replies} ${replies === 1 ? 'reply' : 'replies'}` : null].filter(Boolean).join(' · ');
   return (
     <Pressable accessibilityRole="link" onPress={() => router.push(`/thread/${item.id}`)}
-      style={({ pressed }) => ({ flexDirection: 'row', gap: 12, padding: 14, marginBottom: 8, borderRadius: radius.lg, ...shadow(t), backgroundColor: pressed ? t.surface : t.card })}>
+      style={({ pressed }) => ({ flexDirection: 'row', gap: 12, padding: 14, marginBottom: 8, borderRadius: radius.lg, ...shadow(t), backgroundColor: pressed ? t.surface : t.card, borderWidth: 1, borderColor: t.border,
+        borderLeftWidth: 4, borderLeftColor: STATUS_COLOR[item.status] })}>
       <Avatar name={item.author?.full_name ?? '?'} size={36} />
       <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
         <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>

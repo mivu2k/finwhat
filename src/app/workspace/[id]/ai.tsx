@@ -10,6 +10,7 @@ const READ = [
   { id: 'none', name: 'Off', provider: 'none', url: '', model: '', hint: 'People fill in expenses by hand.' },
   { id: 'claude', name: 'Claude', provider: 'anthropic', url: '', model: 'claude-opus-5-5', hint: 'Cloud. Reads photos and PDFs. Needs an Anthropic API key. Receipts are sent to Anthropic.' },
   { id: 'openai', name: 'OpenAI', provider: 'openai', url: 'https://api.openai.com/v1', model: '', hint: 'Cloud. Needs an OpenAI API key and a vision model name. Receipts are sent to OpenAI.' },
+  { id: 'gemini', name: 'Gemini', provider: 'openai', url: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash', hint: 'Cloud. Needs a Google AI Studio API key (aistudio.google.com). Reads photos; PDFs are not supported here. Receipts are sent to Google.' },
   { id: 'ollama', name: 'Ollama (local)', provider: 'openai', url: 'http://localhost:11434/v1', model: 'llava', hint: 'Runs on your own machine; nothing leaves it. Use a vision model to read photos. PDFs are not supported.' },
   { id: 'lmstudio', name: 'LM Studio (local)', provider: 'openai', url: 'http://localhost:1234/v1', model: '', hint: 'Runs on your own machine; nothing leaves it. Use the model name shown in LM Studio. PDFs are not supported.' },
   { id: 'custom', name: 'Other', provider: 'openai', url: '', model: '', hint: 'Any OpenAI-compatible server: address ending in /v1, a model name, and a key if it needs one.' },

@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { router, Stack, useFocusEffect } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { ReportsCard } from '../../components/ReportsCard';
 import { BudgetRow, type Budget } from '../workspace/[id]/budgets';
 import { api } from '../../lib/api';
 import { useT } from '../../lib/i18n';
-import { DateField, HeroPanel, Skeleton, Bars, Card, Chips, H, Screen, SectionLabel, StatusPill, money, radius, shadow, useTheme, type IconName } from '../../lib/ui';
+import { DateField, Skeleton, Bars, Card, Chips, H, Screen, SectionLabel, StatusPill, STATUS_COLOR, money, radius, useTheme } from '../../lib/ui';
 import type { Status } from '../../lib/workflow';
 
 type WS = { id: string; name: string; channels: { id: string; name: string }[] };
@@ -60,10 +59,10 @@ export default function Dashboard() {
 
   const cur = d?.base_currency ?? 'PKR';
   const fmt = (n: number) => money(n, cur);
-  const Stat = ({ label, value, icon, color, sub }: { label: string; value: string; icon: IconName; color: string; sub?: string }) => (
-    <View style={{ backgroundColor: t.card, borderRadius: radius.lg, padding: 14, flexGrow: 1, flexBasis: '45%', minWidth: 130, gap: 6, ...shadow(t) }}>
+  const Stat = ({ label, value, color, sub }: { label: string; value: string; color: string; sub?: string }) => (
+    <View style={{ backgroundColor: t.surface, borderRadius: radius.md, padding: 12, flexGrow: 1, flexBasis: '45%', minWidth: 140, gap: 4 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <Ionicons name={icon} size={15} color={color} />
+        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
         <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600', flexShrink: 1 }}>{label}</Text>
       </View>
       <Text style={{ color: t.text, fontSize: width < 360 ? 15 : 18, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{value}</Text>
@@ -94,22 +93,29 @@ export default function Dashboard() {
             )}
             {d && (
               <>
-                <HeroPanel>
-                  <Text style={{ color: t.onHero, fontSize: 13, fontWeight: '600', opacity: 0.92 }}>{tr('Total spent')}</Text>
-                  <Text style={{ color: t.onHero, fontSize: width < 360 ? 26 : 32, fontWeight: '800', letterSpacing: -0.5, fontVariant: ['tabular-nums'] }}>{fmt(d.spent)}</Text>
-                  <Text style={{ color: t.onHero, fontSize: 13, opacity: 0.92 }}>{d.entries} approved {d.entries === 1 ? 'entry' : 'entries'}{d.spent > 0 ? ` · ${Math.round((d.paid / d.spent) * 100)}% paid` : ''}</Text>
-                  {d.spent > 0 && (
-                    <View style={{ height: 8, borderRadius: 4, backgroundColor: '#FFFFFF40', overflow: 'hidden' }}>
-                      <View style={{ height: 8, width: `${Math.min(d.paid / d.spent, 1) * 100}%`, backgroundColor: t.onHero }} />
+                <Card style={{ gap: 14 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                    <View style={{ gap: 2 }}>
+                      <Text style={{ color: t.muted, fontSize: 13, fontWeight: '600' }}>{tr('Total spent')}</Text>
+                      <Text style={{ color: t.text, fontSize: width < 360 ? 28 : 36, fontWeight: '800', letterSpacing: -0.8, fontVariant: ['tabular-nums'] }}>{fmt(d.spent)}</Text>
+                    </View>
+                    <Text style={{ color: t.muted, fontSize: 13 }}>{d.entries} approved {d.entries === 1 ? 'entry' : 'entries'}</Text>
+                  </View>
+                  {/* where the money stands: one bar, three parts, legend carries the numbers */}
+                  {d.spent + d.pending > 0 && (
+                    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', gap: 2, backgroundColor: t.surface }}>
+                      {d.paid > 0 && <View style={{ flex: d.paid, backgroundColor: STATUS_COLOR.paid }} />}
+                      {d.unpaid > 0 && <View style={{ flex: d.unpaid, backgroundColor: STATUS_COLOR.unpaid }} />}
+                      {d.pending > 0 && <View style={{ flex: d.pending, backgroundColor: STATUS_COLOR.under_review }} />}
                     </View>
                   )}
-                </HeroPanel>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                  <Stat icon="checkmark-done" color="#0D9488" label={tr('Paid')} value={fmt(d.paid)} />
-                  <Stat icon="time" color="#D97706" label={tr('Unpaid')} value={fmt(d.unpaid)} />
-                  {d.advances_open > 0 && <Stat icon="wallet-outline" color="#BA1A1A" label="Advances to account for" value={fmt(d.advances_outstanding)} sub={`${d.advances_open} open`} />}
-                  <Stat icon="hourglass" color="#7C3AED" label={tr('Pending approval')} value={fmt(d.pending)} sub={`${d.pending_count} ${d.pending_count === 1 ? 'expense' : 'expenses'}`} />
-                </View>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                    <Stat color={STATUS_COLOR.paid} label={tr('Paid')} value={fmt(d.paid)} sub={d.spent > 0 ? `${Math.round((d.paid / d.spent) * 100)}% of spent` : undefined} />
+                    <Stat color={STATUS_COLOR.unpaid} label={tr('Unpaid')} value={fmt(d.unpaid)} sub="approved, not paid yet" />
+                    <Stat color={STATUS_COLOR.under_review} label={tr('Pending approval')} value={fmt(d.pending)} sub={`${d.pending_count} ${d.pending_count === 1 ? 'expense' : 'expenses'} waiting`} />
+                    {d.advances_open > 0 && <Stat color={STATUS_COLOR.needs_info} label="Advances to account for" value={fmt(d.advances_outstanding)} sub={`${d.advances_open} open`} />}
+                  </View>
+                </Card>
                 {d.byCategory.length > 0 && <Card><H>{tr('By category')}</H><Bars rows={d.byCategory} format={fmt} /></Card>}
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
                   {d.byMember.length > 0 && <Card style={{ flexGrow: 1, flexBasis: 280 }}><H>{tr('By member')}</H><Bars rows={d.byMember} format={fmt} /></Card>}
@@ -130,7 +136,7 @@ export default function Dashboard() {
         }
         renderItem={({ item }) => (
           <Pressable accessibilityRole="link" onPress={() => router.push(`/thread/${item.thread_id}`)}
-            style={({ pressed }) => ({ borderRadius: radius.lg, padding: 14, gap: 6, ...shadow(t), backgroundColor: pressed ? t.surface : t.card })}>
+            style={({ pressed }) => ({ borderRadius: radius.md, padding: 12, gap: 4, borderWidth: 1, borderColor: t.border, borderLeftWidth: 4, borderLeftColor: STATUS_COLOR[item.status], backgroundColor: pressed ? t.surface : t.card })}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <Text style={{ color: t.text, fontWeight: '800', fontSize: 15, fontVariant: ['tabular-nums'] }}>{money(item.amount, item.currency)}</Text>
               <StatusPill status={item.status} small />

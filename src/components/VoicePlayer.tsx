@@ -7,7 +7,7 @@ import { radius, useTheme } from '../lib/ui';
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 /** Voice note: loads on first play (lists stay light), with a live progress bar you can tap to jump. */
-export function VoicePlayer({ url }: { url: string; mine?: boolean }) {
+export function VoicePlayer({ url, compact }: { url: string; mine?: boolean; compact?: boolean }) {
   const t = useTheme();
   const [src] = useState(url); // a later refreshed link for the same file must not restart playback
   const [active, setActive] = useState(false);
@@ -28,6 +28,13 @@ export function VoicePlayer({ url }: { url: string; mine?: boolean }) {
     if (!active) { setActive(true); setPending(true); return; }
     if (st.playing) player.pause(); else player.play();
   };
+  if (compact) return ( // just the button, with a ring that fills as it plays: fits a list row
+    <Pressable accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause voice note' : 'Play voice note'} onPress={toggle} hitSlop={4}
+      style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: t.primary, alignItems: 'center', justifyContent: 'center',
+        borderWidth: 3, borderColor: pct > 0 ? t.primarySoft : t.primary }}>
+      {pending ? <ActivityIndicator color={t.primaryText} /> : <Ionicons name={st.playing ? 'pause' : 'play'} size={18} color={t.primaryText} />}
+    </Pressable>
+  );
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, minWidth: 200 }}>
       <Pressable accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause voice note' : 'Play voice note'} onPress={toggle}

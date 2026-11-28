@@ -1,17 +1,18 @@
 import { useEffect } from 'react';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, AppState, View, useColorScheme } from 'react-native';
+import { ActivityIndicator, AppState, View } from 'react-native';
 import { AuthProvider, useAuth } from '../lib/auth';
 import { flushOutbox } from '../lib/api';
 import { setLang, useT } from '../lib/i18n';
-import { FeedbackHost, IconButton, useTheme } from '../lib/ui';
+import { FeedbackHost, IconButton, useIsDark, useTheme } from '../lib/ui';
 
 function Root() {
   const { user, loading } = useAuth();
   const t = useTheme();
   const tr = useT();
-  const base = useColorScheme() === 'dark' ? DarkTheme : DefaultTheme;
+  const isDark = useIsDark();
+  const base = isDark ? DarkTheme : DefaultTheme;
   // every screen paints its own solid background so screens never show through each other during transitions
   const navTheme = { ...base, colors: { ...base.colors, background: t.bg, card: t.bg, primary: t.primary, text: t.text, border: t.border } };
 
@@ -28,7 +29,7 @@ function Root() {
   if (loading) return <View style={{ flex: 1, justifyContent: 'center', backgroundColor: t.bg }}><ActivityIndicator /></View>;
   return (
     <ThemeProvider value={navTheme}>
-      <StatusBar style="auto" />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <Stack screenOptions={{ animation: 'ios_from_right', headerStyle: { backgroundColor: t.bg }, headerTintColor: t.text, headerShadowVisible: false,
         headerTitleStyle: { fontWeight: '700', fontSize: 18 }, contentStyle: { backgroundColor: t.bg },
         // Always offer a way out, even on a page opened from a link (no history to go back to).

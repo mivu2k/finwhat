@@ -328,4 +328,5 @@ export const MIGRATIONS = [
     'ALTER TABLE thread_messages ADD COLUMN mentions JSON NULL',
     'ALTER TABLE thread_messages ADD COLUMN reactions JSON NULL',
     'ALTER TABLE threads ADD COLUMN line_items JSON NULL',
+    'ALTER TABLE thread_messages ADD COLUMN item_id VARCHAR(40) NULL',
 ];

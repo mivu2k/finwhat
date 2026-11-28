@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { VoicePlayer } from '../../components/VoicePlayer';
 import { ImageViewer, openFile } from '../../components/AttachmentViewer';
 import { AdvancePanel } from '../../components/AdvancePanel';
+import { LineItems } from '../../components/LineItems';
 import { Composer, MentionText, type Mentionable } from '../../components/Composer';
 import { api, errMsg, send, uploadFile, uuid, type Field as AiField, type Member, type Message, type Thread } from '../../lib/api';
 import { useUserId } from '../../lib/auth';
 import { useChannel } from '../../lib/useChannel';
 import { useT } from '../../lib/i18n';
 import { ExpenseForm, type FormValues } from '../../components/ExpenseForm';
-import { BottomSheet, HeroPanel, Empty, Skeleton, Alert, Avatar, DateField, Button, Chips, Field, OutboxBanner, STATUS_COLOR, StatusPill, money, okToSubmit, confirmAsync, amountText, radius, shadow, useTheme, ago,
+import { IconButton, BottomSheet, Empty, Skeleton, Alert, Avatar, DateField, Button, Chips, Field, OutboxBanner, STATUS_COLOR, StatusPill, money, okToSubmit, confirmAsync, radius, shadow, useTheme, ago,
   type IconName } from '../../lib/ui';
 import { LABEL, allowedTransitions, canComment, canEditFields, isApprover, type Status } from '../../lib/workflow';
 
@@ -77,6 +78,8 @@ export default function ThreadScreen() {
   const [paying, setPaying] = useState(false);
   const [busy, setBusy] = useState(false);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
+  const [asking, setAsking] = useState<{ to: Status; required: boolean } | null>(null);
+  const [reason, setReason] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
   const [error, setError] = useState('');
   const list = useRef<FlatList<Message>>(null);
@@ -110,19 +113,18 @@ export default function ThreadScreen() {
   const editable = canEditFields(thread.status, role, isAuthor);
   const actions = allowedTransitions(thread.status, role, isAuthor).filter(a => a.to !== 'paid'); // paid comes from payments
   const canPay = isApprover(role) && ['approved', 'unpaid'].includes(thread.status);
-  const needsForm = editable && (thread.amount == null || (thread.source_type !== 'form' && !thread.extraction));
+  const needsForm = editable && thread.amount == null; // nothing to approve yet: the only sensible step is filling it in
   const refresh = () => { loadThread(); loadMsgs(); };
   const paidPct = thread.amount ? Math.min(Number(thread.paid_total ?? 0) / Number(thread.amount), 1) : 0;
 
-  async function transition(to: Status, reasonRequired?: boolean) {
-    if (reasonRequired && !text.trim()) return Alert.alert(tr('Reopen'), 'Type the reason in the reply box first.');
-    // error prevention: these end the discussion for the author, so ask first
-    if ((to === 'rejected' || to === 'closed') && !(await confirmAsync(tr(to === 'rejected' ? 'Reject' : 'Close'),
-      `${to === 'rejected' ? 'Reject' : 'Close'} "${thread!.title ?? 'this expense'}"?${text.trim() ? `\n\nNote: ${text.trim()}` : ' Tip: type a reason in the reply box first.'}`,
-      tr(to === 'rejected' ? 'Reject' : 'Close'), tr('Cancel')))) return;
+  /** Reopen, reject and ask-for-info need a reason: ask for it right there, not in the reply box. */
+  async function transition(to: Status, reasonRequired?: boolean, reason?: string) {
+    const note = (reason ?? text).trim();
+    if (reason == null && (reasonRequired || to === 'rejected' || to === 'needs_info') && !note) { setAsking({ to, required: !!reasonRequired || to !== 'rejected' }); setReason(''); return; }
+    if (to === 'closed' && !(await confirmAsync(tr('Close'), `Close "${thread!.title ?? 'this expense'}"? People can still read it, and an approver can reopen it with a reason.`, tr('Close'), tr('Cancel')))) return;
     if (to === 'submitted' && !(await okToSubmit(id, tr))) return;
-    setBusy(true);
-    try { await api('POST', `/threads/${id}/transition`, { to, comment: text.trim() || null }); setText(''); }
+    setBusy(true); setAsking(null);
+    try { await api('POST', `/threads/${id}/transition`, { to, comment: note || null }); if (reason == null) setText(''); }
     catch (e) { Alert.alert(tr('Error'), errMsg(e)); }
     setBusy(false); refresh();
   }
@@ -148,6 +150,12 @@ export default function ThreadScreen() {
       setEditing({ initial: thread! });
     }
     setBusy(false);
+  }
+
+  async function remove() {
+    if (!(await confirmAsync('Delete this expense?', `"${thread?.title ?? thread?.vendor ?? 'This expense'}" and all its messages, receipts and payments will be removed for everyone. This cannot be undone.`, 'Delete', 'Cancel'))) return;
+    try { await api('DELETE', `/threads/${id}`); router.back(); }
+    catch (e) { Alert.alert(tr('Error'), errMsg(e)); }
   }
 
   async function sendComment() {
@@ -252,22 +260,22 @@ export default function ThreadScreen() {
   const Summary = (
     <View style={{ gap: 14, paddingBottom: 4 }}>
       <View style={{ borderRadius: 24, ...shadow(t) }}>
-        <HeroPanel style={{ borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }}>
+        <View style={{ padding: 16, gap: 12, borderBottomWidth: 1, borderColor: t.border }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <View style={{ borderRadius: 19, backgroundColor: t.card }}><Avatar name={thread.author?.full_name ?? '?'} size={38} /></View>
+            <Avatar name={thread.author?.full_name ?? '?'} size={36} />
             <View style={{ flex: 1 }}>
-              <Text style={{ color: t.onHero, fontWeight: '700' }} numberOfLines={1}>{thread.author?.full_name}</Text>
-              <Text style={{ color: t.onHero, fontSize: 12, opacity: 0.9 }} numberOfLines={1}>{isAdvance ? 'Advance · ' : ''}{ago(thread.created_at)}{channel ? ` · #${channel.name}` : ''}</Text>
+              <Text style={{ color: t.text, fontWeight: '700' }} numberOfLines={1}>{thread.author?.full_name}</Text>
+              <Text style={{ color: t.muted, fontSize: 12 }} numberOfLines={1}>{isAdvance ? 'Advance · ' : ''}{ago(thread.created_at)}{channel ? ` · #${channel.name}` : ''}</Text>
             </View>
-            <View style={{ backgroundColor: t.card, borderRadius: radius.pill }}><StatusPill status={thread.status} advance={thread.kind === 'advance'} /></View>
+            <StatusPill status={thread.status} advance={thread.kind === 'advance'} />
           </View>
           <View style={{ gap: 2 }}>
-            <Text accessibilityRole="header" style={{ color: t.onHero, fontSize: 18, fontWeight: '600' }}>{title}</Text>
+            <Text accessibilityRole="header" style={{ color: t.text, fontSize: 18, fontWeight: '600' }}>{title}</Text>
             {thread.amount != null
-              ? <Text style={{ color: t.onHero, fontSize: 32, fontWeight: '800', letterSpacing: -0.5, fontVariant: ['tabular-nums'] }} numberOfLines={1} adjustsFontSizeToFit>{money(thread.amount, thread.currency)}</Text>
-              : <Text style={{ color: t.onHero, fontSize: 14 }}>No amount yet</Text>}
+              ? <Text style={{ color: t.text, fontSize: 32, fontWeight: '800', letterSpacing: -0.5, fontVariant: ['tabular-nums'] }} numberOfLines={1} adjustsFontSizeToFit>{money(thread.amount, thread.currency)}</Text>
+              : <Text style={{ color: t.warn, fontSize: 14, fontWeight: '600' }}>No amount yet</Text>}
           </View>
-        </HeroPanel>
+        </View>
         <View style={{ padding: 16, gap: 14 }}>
         {originMsgs.length > 0 && (
           <View style={{ gap: 10 }}>
@@ -313,18 +321,8 @@ export default function ThreadScreen() {
             </View>
           )}
           {!!thread.line_items?.length && (
-            <View accessibilityLabel={`${thread.line_items.length} line items`} style={{ borderRadius: radius.md, backgroundColor: t.surface, padding: 12, gap: 8 }}>
-              {thread.line_items.map((i, n) => (
-                <View key={n} style={{ flexDirection: 'row', gap: 10, alignItems: 'baseline' }}>
-                  <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>{i.description}{i.qty !== 1 ? <Text style={{ color: t.muted }}>  {i.qty} × {amountText(Number(i.amount))}</Text> : null}{i.category_name ? <Text style={{ color: t.muted }}>{'\n'}{i.category_name}</Text> : null}</Text>
-                  <Text style={{ color: t.text, fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{money(i.qty * i.amount, thread.currency)}</Text>
-                </View>
-              ))}
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: 8, borderTopWidth: 1, borderColor: t.border }}>
-                <Text style={{ color: t.text, fontWeight: '700' }}>Total · {thread.line_items.length} items</Text>
-                <Text style={{ color: t.text, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{money(thread.amount, thread.currency)}</Text>
-              </View>
-            </View>
+            <LineItems thread={thread} msgs={msgs} onChanged={refresh} canChat={canComment(role) && thread.status !== 'closed'}
+              canDecide={isApprover(role) && !isAuthor && ['submitted', 'under_review'].includes(thread.status)} />
           )}
           {thread.notes ? <Text style={{ color: t.text, fontSize: 15, lineHeight: 22 }}>{thread.notes}</Text> : null}
           {isAdvance && thread.balance && (
@@ -348,23 +346,25 @@ export default function ThreadScreen() {
               <Text style={{ color: t.muted, fontSize: 12 }}>Approved by {thread.approvals.map(a => `${a.full_name} (${a.role})`).join(' → ')}</Text>
             </View>
           )}
-          {needsForm && (
-            <Pressable onPress={convertToForm} accessibilityRole="button"
-              style={{ flexDirection: 'row', gap: 12, alignItems: 'center', backgroundColor: t.primarySoft, padding: 14, borderRadius: radius.md }}>
-              <Ionicons name="sparkles" size={22} color={t.primaryDark} />
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: t.primaryDark, fontWeight: '800' }}>{tr('Convert to form')}</Text>
-                <Text style={{ color: t.primaryDark, fontSize: 12 }}>AI reads the voice note / receipt and fills the details</Text>
+          {needsForm ? (
+            <View style={{ gap: 10, padding: 14, borderRadius: radius.md, backgroundColor: t.primarySoft }}>
+              <Text style={{ color: t.primaryDark, fontWeight: '700', fontSize: 15 }}>Next: add the amount and details</Text>
+              <Text style={{ color: t.primaryDark, fontSize: 13 }}>
+                {channel?.ai.extract ? 'Let AI read the receipt or voice note, then check what it filled in.' : `Look at the ${thread.source_type === 'voice' ? 'voice note' : 'receipt'} above and type what it shows. When it's saved, submit it for approval.`}
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {channel?.ai.extract && <Button small icon="sparkles" title="Read it with AI" busy={busy} onPress={convertToForm} />}
+                <Button small kind={channel?.ai.extract ? 'ghost' : 'primary'} icon="create-outline" title="Fill in the details" onPress={() => setEditing({ initial: thread })} />
               </View>
-              <Ionicons name="arrow-forward" size={18} color={t.primaryDark} />
-            </Pressable>
-          )}
+            </View>
+          ) : (
           <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', gap: 10, alignItems: 'center', padding: 12, borderRadius: radius.md,
             backgroundColor: myTurn ? t.primarySoft : t.surface }}>
             <Ionicons name={myTurn ? 'arrow-forward-circle' : 'time-outline'} size={20} color={myTurn ? t.primaryDark : t.muted} />
             <Text style={{ color: myTurn ? t.primaryDark : t.text, fontSize: 14, flex: 1, fontWeight: myTurn ? '700' : '500' }}>{nextStep}</Text>
           </View>
-          {(actions.length > 0 || canPay || editable) && (
+          )}
+          {!needsForm && (actions.length > 0 || canPay || editable) && (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, borderTopWidth: 1, borderColor: t.border, paddingTop: 12 }}>
               {actions.map(a => {
                 const act = thread.status === 'closed' ? { label: 'Reopen', icon: 'refresh' as IconName } : ACTION[a.to] ?? { label: LABEL[a.to], icon: 'arrow-forward' as IconName };
@@ -407,7 +407,27 @@ export default function ThreadScreen() {
         <View>
           <Text style={{ color: t.text, fontWeight: '800', fontSize: 16 }} numberOfLines={1}>{title}</Text>
           <Text style={{ color: t.muted, fontSize: 12 }}>{channel ? `#${channel.name} · ` : ''}{replies} {replies === 1 ? 'reply' : 'replies'}</Text>
-        </View>) }} />
+        </View>),
+        // owners only in the app; the server also lets workspace admins
+        headerRight: role === 'owner' ? () => <IconButton name="trash-outline" label="Delete this expense" color={t.danger} onPress={remove} /> : undefined }} />
+      <BottomSheet visible={!!asking} onClose={() => setAsking(null)}>
+        {asking && <>
+          <Text accessibilityRole="header" style={{ color: t.text, fontSize: 18, fontWeight: '800' }}>
+            {{ under_review: 'Reopen this expense', rejected: 'Reject this expense', needs_info: 'Ask for more information' }[asking.to as string] ?? tr(LABEL[asking.to])}
+          </Text>
+          <Text style={{ color: t.muted, fontSize: 14 }}>
+            {asking.to === 'needs_info' ? 'Say what is missing. The author gets it as a notification and can fix it.' : asking.to === 'rejected' ? 'The author sees this reason. It is saved with the decision.' : 'Say what changed. The reason is saved in the history.'}
+          </Text>
+          <Field autoFocus multiline label={asking.required ? 'Reason (required)' : 'Reason'} value={reason} onChangeText={setReason}
+            placeholder={asking.to === 'needs_info' ? 'Please attach the fuel receipt' : asking.to === 'rejected' ? 'Not a business expense' : 'Wrong amount was entered'} />
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
+            <Button small kind="text" title={tr('Cancel')} onPress={() => setAsking(null)} />
+            <Button small kind={asking.to === 'rejected' ? 'danger' : 'primary'} busy={busy} disabled={asking.required && !reason.trim()}
+              title={{ under_review: 'Reopen', rejected: 'Reject', needs_info: 'Send request' }[asking.to as string] ?? 'OK'}
+              onPress={() => transition(asking.to, asking.required, reason)} />
+          </View>
+        </>}
+      </BottomSheet>
       <OutboxBanner />
       <View style={{ flex: 1, width: '100%', maxWidth: 860, alignSelf: 'center' }}>
         <FlatList
@@ -439,6 +459,9 @@ export default function ThreadScreen() {
                     <Text style={{ color: t.text, fontWeight: '700', flex: 1 }} numberOfLines={1}>{mine ? 'You' : m.author?.full_name}</Text>
                     <Text style={{ color: t.muted, fontSize: 12 }}>{ago(m.created_at)}</Text>
                   </View>
+                  {m.item_id && (
+                    <Text style={{ color: t.primary, fontSize: 11, fontWeight: '700' }}>On item · {thread.line_items?.find(i => i.id === m.item_id)?.description ?? 'removed item'}</Text>
+                  )}
                   {m.reply && (
                     <View style={{ borderLeftWidth: 3, borderColor: t.primary, paddingLeft: 8, paddingVertical: 4, backgroundColor: t.surface + 'AA', borderRadius: 8 }}>
                       <Text style={{ color: t.primary, fontSize: 11, fontWeight: '700' }}>↳ {tr('Reply')} · {m.reply.author ?? ''}</Text>

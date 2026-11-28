@@ -134,10 +134,53 @@ export function cleanItems(raw: unknown, out: Record<string, unknown>) {
     if (!description) fail(400, 'every line item needs a description');
     if (!(Number.isFinite(amount) && amount >= 0)) fail(400, `bad amount for "${description}"`);
     if (!(Number.isFinite(qty) && qty > 0)) fail(400, `bad quantity for "${description}"`);
-    return { description, qty, amount: Math.round(amount * 100) / 100, category_id: i?.category_id ? String(i.category_id) : null }; // amount = unit price
+    const id = /^[\w-]{1,40}$/.test(String(i?.id ?? '')) ? String(i.id) : randomUUID();
+    return { id, description, qty, amount: Math.round(amount * 100) / 100, category_id: i?.category_id ? String(i.category_id) : null, status: 'pending' as ItemStatus }; // amount = unit price
   });
-  out.amount = Math.round(items.reduce((s, i) => s + i.qty * i.amount, 0) * 100) / 100;
+  out.amount = itemsTotal(items);
   return JSON.stringify(items);
+}
+
+export type ItemStatus = 'pending' | 'approved' | 'rejected' | 'needs_info';
+type Item = { id: string; qty: number; amount: number; status?: ItemStatus; reason?: string | null; decided_by?: string | null };
+/** Expense total = items not rejected, so a partial approval posts only what was approved. */
+export const itemsTotal = (items: Item[]) => Math.round(items.filter(i => i.status !== 'rejected').reduce((s, i) => s + i.qty * i.amount, 0) * 100) / 100;
+export const parseItems = (raw: unknown): Item[] => (typeof raw === 'string' ? JSON.parse(raw) : raw) ?? [];
+
+/** An edit keeps each item's decision unless its quantity or price changed. */
+function keepDecisions(next: string, prev: unknown, out: Record<string, unknown>) {
+  const old = new Map(parseItems(prev).map(i => [i.id, i]));
+  const items = parseItems(next).map(i => {
+    const o = old.get(i.id);
+    return o && o.amount === i.amount && o.qty === i.qty ? { ...i, status: o.status ?? 'pending', reason: o.reason ?? null, decided_by: o.decided_by ?? null } : i;
+  });
+  out.amount = itemsTotal(items);
+  return JSON.stringify(items);
+}
+
+/** Approver decides one line item while the expense is under review. */
+export async function decideItem(pool: Pool, uid: string, threadId: string, itemId: string, status: ItemStatus, reason?: string | null) {
+  if (!['pending', 'approved', 'rejected', 'needs_info'].includes(status)) fail(400, 'bad item status');
+  if (status !== 'approved' && status !== 'pending' && !reason?.trim()) fail(400, 'a reason is required');
+  return tx(pool, async c => {
+    const t = await one(c, 'SELECT * FROM threads WHERE id = ? FOR UPDATE', [threadId]);
+    if (!t) fail(404, 'thread not found');
+    const role = await channelRole(c, uid, t.channel_id);
+    if (!role) fail(404, 'thread not found');
+    if (!isApprover(role) || t.created_by === uid) fail(403, 'only another approver can decide line items');
+    if (!['submitted', 'under_review'].includes(t.status)) fail(400, 'line items can be decided only while the expense is under review');
+    const items = parseItems(t.line_items);
+    const it = items.find(i => i.id === itemId) ?? fail(404, 'line item not found');
+    const prev = it.status ?? 'pending';
+    Object.assign(it, { status, reason: reason?.trim() || null, decided_by: status === 'pending' ? null : uid });
+    const amount = itemsTotal(items);
+    await c.query('UPDATE threads SET line_items = ?, amount = ? WHERE id = ?', [JSON.stringify(items), amount, threadId]);
+    const desc = (it as any).description;
+    await systemMessage(c, threadId, `${await userName(c, uid)} marked "${desc}" ${status.replace('_', ' ')}${reason?.trim() ? `: ${reason.trim()}` : ''}`);
+    if (status !== 'pending') await notify(c, [t.created_by], uid, threadId, 'status', `${t.title ?? t.vendor ?? 'expense'}: "${desc}" ${status.replace('_', ' ')}`);
+    await audit(c, uid, t.channel_id, 'threads', threadId, 'ITEM', { item: itemId, status: prev }, { item: itemId, status, reason: reason ?? null });
+    return { status, amount };
+  });
 }
 
 /** Every item category must belong to the channel's workspace. */
@@ -278,6 +321,7 @@ export async function updateThread(pool: Pool, uid: string, threadId: string, bo
     // offline edits carry the version they were based on; reject if someone else saved since
     if (body.if_updated_at && body.if_updated_at !== t.updated_at) fail(409, 'this expense was changed by someone else; reload and re-apply');
     await assertItemCategories(c, t.channel_id, f.line_items);
+    if (typeof f.line_items === 'string') f.line_items = keepDecisions(f.line_items, t.line_items, f);
     if (f.category_id && !(await one(c, `SELECT 1 FROM categories k JOIN channels ch ON ch.workspace_id = k.workspace_id
       WHERE k.id = ? AND ch.id = ?`, [f.category_id, t.channel_id]))) fail(400, 'unknown category');
     await c.query(`UPDATE threads SET ${Object.keys(f).map(k => `${k} = ?`).join(', ')} WHERE id = ?`, [...Object.values(f), threadId]);
@@ -432,6 +476,12 @@ export async function transition(pool: Pool, uid: string, threadId: string, to: 
       }
     }
 
+    if (to === 'approved' && t.line_items) {
+      const items = parseItems(t.line_items).map(i => i.status === 'rejected' ? i : { ...i, status: 'approved' as ItemStatus, decided_by: i.decided_by ?? uid });
+      if (!items.some(i => i.status === 'approved')) fail(400, 'every line item is rejected: reject the expense instead');
+      t.amount = itemsTotal(items);
+      await c.query('UPDATE threads SET line_items = ?, amount = ? WHERE id = ?', [JSON.stringify(items), t.amount, threadId]);
+    }
     await c.query('UPDATE threads SET status = ?, closed_at = IF(? = "closed", NOW(), NULL) WHERE id = ?', [to, to, threadId]);
     await systemMessage(c, threadId, `${actor} ${t.status === 'closed' ? 'reopened the thread' : `changed status to ${to}`}${note}`);
     if (to === 'approved' && t.kind === 'advance') {
@@ -834,6 +884,20 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
     await pool.query('DELETE FROM recurring WHERE id = ?', [req.params.rid]);
   } },
   { m: 'POST', p: '/threads/:id/settlements', h: async req => addSettlement(pool, req.uid, req.params.id, req.body) },
+  { m: 'DELETE', p: '/threads/:id', h: async req => {
+    // Only a channel owner or a workspace admin; the audit log keeps the full deleted record.
+    const id = req.params.id as string;
+    await tx(pool, async c => {
+      const t = await one(c, 'SELECT t.*, ch.workspace_id FROM threads t JOIN channels ch ON ch.id = t.channel_id WHERE t.id = ?', [id]);
+      if (!t || !(await channelRole(c, req.uid, t.channel_id))) fail(404, 'thread not found');
+      if ((await realRole(c, req.uid, t.channel_id)) !== 'owner' && (await wsRole(c, req.uid, t.workspace_id)) !== 'admin')
+        fail(403, 'only a channel owner or workspace admin can delete an expense');
+      // ponytail: uploaded files stay on disk (rows cascade away); sweep orphans in a cleanup job if storage matters
+      await c.query('DELETE FROM ledger_entries WHERE thread_id = ?', [id]);
+      await c.query('DELETE FROM threads WHERE id = ?', [id]);
+      await audit(c, req.uid, t.channel_id, 'threads', id, 'DELETE', t, null);
+    });
+  } },
   { m: 'DELETE', p: '/threads/:id/settlements/:sid', h: async req => removeSettlement(pool, req.uid, req.params.id, req.params.sid) },
   { m: 'POST', p: '/threads/:id/payments', h: async req => addPayment(pool, req.uid, req.params.id as string, req.body) },
   { m: 'GET', p: '/threads/:id/duplicates', h: async req => {
@@ -849,6 +913,8 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
   { m: 'PATCH', p: '/threads/:id', h: async req => updateThread(pool, req.uid, req.params.id as string, req.body) },
   { m: 'POST', p: '/threads/:id/transition', h: async req =>
     ({ status: await transition(pool, req.uid, req.params.id as string, req.body.to, req.body.comment) }) },
+  { m: 'POST', p: '/threads/:id/items/:item/decision', h: async req =>
+    decideItem(pool, req.uid, req.params.id as string, req.params.item as string, req.body.status, req.body.reason) },
   { m: 'GET', p: '/threads/:id/messages', h: async req => {
     await threadRole(req.uid, req.params.id as string);
     const msgs = await rows(pool, `SELECT m.*, IF(u.id IS NULL, NULL, JSON_OBJECT('full_name', u.full_name)) AS author,
@@ -865,6 +931,8 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
     const body = String(req.body.body ?? '').trim();
     if (!body || body.length > 4000) fail(400, 'message must be 1-4000 characters');
     const threadId = req.params.id as string;
+    const itemId = req.body.item_id ? String(req.body.item_id) : null;
+    if (itemId && !parseItems((await one(pool, 'SELECT line_items FROM threads WHERE id = ?', [threadId])).line_items).some(i => i.id === itemId)) fail(400, 'unknown line item');
     const reply = req.body.reply_to ? await one(pool, 'SELECT id FROM thread_messages WHERE id = ? AND thread_id = ?', [req.body.reply_to, threadId]) : null;
     // @mentions: match a member's first name or email name, case-insensitive
     const t = await one(pool, 'SELECT channel_id, created_by, title, vendor FROM threads WHERE id = ?', [threadId]);
@@ -874,8 +942,8 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
       .map(m => m.id);
     const msgId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(req.body.id)) ? String(req.body.id).toLowerCase() : randomUUID();
     if (await one(pool, 'SELECT 1 FROM thread_messages WHERE id = ?', [msgId])) return; // offline retry
-    await pool.query('INSERT INTO thread_messages (id, thread_id, author_id, type, body, reply_to, mentions) VALUES (?,?,?,"text",?,?,?)',
-      [msgId, threadId, req.uid, body, reply?.id ?? null, JSON.stringify(mentioned)]);
+    await pool.query('INSERT INTO thread_messages (id, thread_id, author_id, type, body, reply_to, mentions, item_id) VALUES (?,?,?,"text",?,?,?,?)',
+      [msgId, threadId, req.uid, body, reply?.id ?? null, JSON.stringify(mentioned), itemId]);
     const who = await userName(pool, req.uid);
     const label = t.title ?? t.vendor ?? 'an expense';
     await notify(pool, mentioned, req.uid, threadId, 'mention', `${who} mentioned you on ${label}: ${body}`);

@@ -5,6 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { api, errMsg, send, uploadFile, uuid, type Thread } from '../../../lib/api';
 import { useChannel } from '../../../lib/useChannel';
+import { useUserId } from '../../../lib/auth';
 import { useT } from '../../../lib/i18n';
 import { isApprover, type Status } from '../../../lib/workflow';
 import { Button, Field, Skeleton, Alert, Chips, Empty, IconButton, Screen, Sheet, useTheme } from '../../../lib/ui';
@@ -18,7 +19,8 @@ function dayLabel(s: string) {
   const diff = Math.round((new Date(today.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 864e5);
   return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 }
-const FILTERS: { id: 'open' | 'pending' | 'unpaid' | 'done'; name: string; statuses: Status[] }[] = [
+const FILTERS: { id: 'you' | 'open' | 'pending' | 'unpaid' | 'done'; name: string; statuses: Status[] }[] = [
+  { id: 'you', name: 'Needs you', statuses: [] }, // decided per person below
   { id: 'open', name: 'Open', statuses: ['draft', 'submitted', 'under_review', 'needs_info', 'approved', 'unpaid'] },
   { id: 'pending', name: 'Pending', statuses: ['submitted', 'under_review'] },
   { id: 'unpaid', name: 'Unpaid', statuses: ['approved', 'unpaid'] },
@@ -31,6 +33,7 @@ export default function ChannelThreads() {
   const tr = useT();
   const insets = useSafeAreaInsets();
   const { channel, role } = useChannel(id);
+  const uid = useUserId();
   const [rows, setRows] = useState<Thread[]>([]);
   const [done, setDone] = useState(false);
   const [photoSheet, setPhotoSheet] = useState(false);
@@ -80,7 +83,15 @@ export default function ChannelThreads() {
     setBusy(false);
   }
 
-  const shown = filter ? rows.filter(r => FILTERS.find(f => f.id === filter)!.statuses.includes(r.status)) : rows;
+  /** What is waiting on me: approvers review others' submissions; everyone fixes their own drafts, questions and rejections. */
+  const needsMe = (r: Thread) => (isApprover(role) && r.created_by !== uid && ['submitted', 'under_review'].includes(r.status))
+    || (r.created_by === uid && ['draft', 'needs_info'].includes(r.status));
+  const match = (f: (typeof FILTERS)[number], r: Thread) => (f.id === 'you' ? needsMe(r) : f.statuses.includes(r.status));
+  // ponytail: counts cover the loaded pages only (30 at a time); move to a server count if channels get long
+  const shown = filter ? rows.filter(r => match(FILTERS.find(f => f.id === filter)!, r)) : rows;
+  const mine = rows.filter(needsMe);
+  const toReview = mine.filter(r => r.created_by !== uid).length, toFix = mine.length - toReview;
+  const chipOptions = FILTERS.map(f => { const n = rows.filter(r => match(f, r)).length; return { id: f.id, name: n ? `${f.name} · ${n}` : f.name }; });
   const canCreate = role && role !== 'viewer';
   return (
     <Screen>
@@ -90,7 +101,18 @@ export default function ChannelThreads() {
           <IconButton name="ellipsis-vertical" label="More" onPress={() => setMenu(true)} />
         </View>) }} />
       <View style={{ paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderColor: t.border, backgroundColor: t.card }}>
-        <Chips scroll options={FILTERS} value={filter} onChange={setFilter} />
+        {mine.length > 0 && filter !== 'you' && (
+          <Pressable accessibilityRole="button" onPress={() => setFilter('you')}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, marginBottom: 10, borderRadius: 12,
+              backgroundColor: pressed ? t.surface : t.warnSoft })}>
+            <Ionicons name="alert-circle" size={20} color={t.warn} />
+            <Text style={{ flex: 1, color: t.text, fontSize: 14 }}>
+              {[toReview ? `${toReview} waiting for your approval` : null, toFix ? `${toFix} of yours to finish` : null].filter(Boolean).join(' · ')}
+            </Text>
+            <Text style={{ color: t.warn, fontWeight: '700', fontSize: 14 }}>Show</Text>
+          </Pressable>
+        )}
+        <Chips scroll options={chipOptions} value={filter} onChange={setFilter} />
         {channel?.my_scope && channel.my_scope !== 'all' && (
           <Text style={{ color: t.muted, fontSize: 12, paddingTop: 8 }}>{channel.my_scope === 'own' ? 'You see only your own records here.' : 'You see your own records and those of the people assigned to you.'}</Text>
         )}
@@ -140,15 +162,15 @@ export default function ChannelThreads() {
             </View>
           );
         }}
-        ListEmptyComponent={!loaded ? <Skeleton rows={3} height={120} /> : <View style={{ transform: [{ scaleY: -1 }] }}><Empty icon="receipt-outline" title={tr('No expenses yet.')} hint="Post the first one below: fill a form, record a voice note or snap a receipt." /></View>}
+        ListEmptyComponent={!loaded ? <Skeleton rows={3} height={120} /> : <View style={{ transform: [{ scaleY: -1 }] }}>{filter ? <Empty icon="checkmark-done-outline" title={filter === 'you' ? 'Nothing is waiting on you' : 'Nothing here'} hint="Clear the filter to see everything." />
+          : <Empty icon="receipt-outline" title={tr('No expenses yet.')} hint="Post the first one below: fill a form, record a voice note or snap a receipt." />}</View>}
       />
       {canCreate ? (
         <View style={{ flexDirection: 'row', gap: 8, padding: 10, paddingBottom: 14 + insets.bottom, backgroundColor: t.card, borderTopWidth: 1, borderColor: t.border }}>
-          {([['document-text-outline', 'Form', t.primary, () => router.push(`/channel/${id}/new`)],
+          {([['add-circle-outline', 'New', t.primary, () => router.push(`/channel/${id}/new`)],
             ['mic-outline', 'Voice', t.primary, () => router.push(`/channel/${id}/voice`)],
-            ['camera-outline', 'Photo', t.primary, () => setPhotoSheet(true)],
-            ['wallet-outline', 'Advance', t.primary, () => router.push(`/channel/${id}/new?kind=advance`)]] as const).map(([icon, label, color, go]) => (
-            <Pressable key={label} accessibilityRole="button" accessibilityLabel={label === 'Advance' ? 'New advance' : `New expense by ${label.toLowerCase()}`} disabled={busy} onPress={go}
+            ['camera-outline', 'Photo', t.primary, () => setPhotoSheet(true)]] as const).map(([icon, label, color, go]) => (
+            <Pressable key={label} accessibilityRole="button" accessibilityLabel={label === 'New' ? 'New expense or advance' : `New expense by ${label.toLowerCase()}`} disabled={busy} onPress={go}
               style={({ pressed }) => ({ flex: 1, minHeight: 56, borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 2,
                 backgroundColor: pressed ? t.border : t.surface, opacity: busy ? 0.5 : 1 })}>
               <Ionicons name={icon} size={20} color={color} />

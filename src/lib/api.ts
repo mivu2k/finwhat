@@ -173,10 +173,11 @@ export type Thread = {
   extraction?: { fields: Record<string, Field> } | null;
 };
 export type Settlement = { id: string; kind: 'expense' | 'returned' | 'reimbursed'; review_status: 'pending' | 'accepted' | 'rejected'; review_note: string | null; created_by: string; description: string; amount: number; spent_on: string; by_name: string; attachment_id: string | null; attachment: { url: string; mime: string } | null };
-export type LineItem = { description: string; qty: number; amount: number; category_id?: string | null; category_name?: string | null }; // amount = unit price
+export type ItemStatus = 'pending' | 'approved' | 'rejected' | 'needs_info';
+export type LineItem = { id?: string; status?: ItemStatus; reason?: string | null; description: string; qty: number; amount: number; category_id?: string | null; category_name?: string | null }; // amount = unit price
 export type Message = {
   id: string; author_id: string | null; type: 'text' | 'system' | 'image' | 'voice' | 'file'; body: string | null; created_at: string; attachment_id?: string | null;
-  author: { full_name: string | null } | null; attachment: { url: string; mime: string } | null;
+  author: { full_name: string | null } | null; attachment: { url: string; mime: string } | null; item_id?: string | null;
   reply: { body: string; author: string | null } | null; reactions: Record<string, string[]> | null;
 };
 export type Channel = {

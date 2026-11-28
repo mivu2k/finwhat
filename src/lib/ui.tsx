@@ -1,6 +1,7 @@
 import { ActivityIndicator, Animated, Easing, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, useColorScheme,
   type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
-import { createElement, useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { createElement, useEffect, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -11,29 +12,68 @@ import type { Status } from './workflow';
 import { LABEL } from './workflow';
 
 // ───── design system ─────
-// Colour: sky blue primary, navy for "selected", pale blue-white ground. Radius: 10/14/20/pill. Spacing: multiples of 4.
-// Type: 28 title, 20 section, 16 list title, 15 body, 13 secondary, 12 caption. Icons: 16/20/24.
+// Colour: warm paper ground, ink text, one deep-teal accent; status colours carry meaning and nothing else does.
+// Flat surfaces: tone steps between ground, card and surface instead of gradients and heavy shadows.
+// Radius: 10/14/20/pill. Spacing: multiples of 4. Type: 28 title, 20 section, 16 list title, 15 body, 13 secondary, 12 caption.
 const light = {
-  bg: '#F3F8FE', card: '#FFFFFF', surface: '#EDF3FA', text: '#0F2540', muted: '#55677D', faint: '#7C8DA3', border: '#DFE8F2',
-  primary: '#1673D9', primaryDark: '#0E4E94', primarySoft: '#E1EFFF', primaryText: '#FFFFFF',
-  accent: '#3E6373', danger: '#C9252D', dangerSoft: '#FDE7E8', warn: '#8A6100', warnSoft: '#FFF1CC',
-  bubbleMe: '#E1EFFF', bubble: '#FFFFFF', chatBg: '#F3F8FE', shadow: '#1E4E86',
-  container: '#FFFFFF', containerHigh: '#EDF3FA', primaryContainer: '#1673D9', onPrimaryContainer: '#FFFFFF',
-  navy: '#1B5A93', onNavy: '#FFFFFF', hero: ['#3B9BF5', '#1673D9'] as [string, string], onHero: '#FFFFFF',
+  bg: '#F6F5F1', card: '#FFFFFF', surface: '#EFEDE7', text: '#17191C', muted: '#5B6169', faint: '#8A9098', border: '#E3E0D8',
+  primary: '#0F766E', primaryDark: '#0B524D', primarySoft: '#DDF1EE', primaryText: '#FFFFFF',
+  accent: '#3E6373', danger: '#C02B2B', dangerSoft: '#FBE6E4', warn: '#8A5A00', warnSoft: '#FCEFCF',
+  bubbleMe: '#DDF1EE', bubble: '#FFFFFF', chatBg: '#F6F5F1', shadow: '#2A2416',
+  container: '#FFFFFF', containerHigh: '#EFEDE7', primaryContainer: '#0F766E', onPrimaryContainer: '#FFFFFF',
+  navy: '#17191C', onNavy: '#FFFFFF', hero: ['#0F766E', '#0F766E'] as [string, string], onHero: '#FFFFFF',
 };
 const dark: typeof light = {
-  bg: '#0B1524', card: '#132238', surface: '#1B2D46', text: '#EAF2FB', muted: '#A4B4C8', faint: '#7A8BA1', border: '#24374F',
-  primary: '#5AAEFF', primaryDark: '#BFDDFF', primarySoft: '#173A5E', primaryText: '#04233F',
-  accent: '#A6CCDF', danger: '#FF8A8A', dangerSoft: '#4A1C22', warn: '#F5BF48', warnSoft: '#4A3A10',
-  bubbleMe: '#173A5E', bubble: '#132238', chatBg: '#0B1524', shadow: '#000000',
-  container: '#132238', containerHigh: '#1B2D46', primaryContainer: '#5AAEFF', onPrimaryContainer: '#04233F',
-  navy: '#2F6FAB', onNavy: '#FFFFFF', hero: ['#1C4F85', '#123763'], onHero: '#FFFFFF',
+  bg: '#101214', card: '#1C1F23', surface: '#262A2F', text: '#ECEDEE', muted: '#A9AFB6', faint: '#808790', border: '#343A40',
+  primary: '#3CC4B4', primaryDark: '#A8EBE2', primarySoft: '#123A36', primaryText: '#062421',
+  accent: '#A6CCDF', danger: '#FF8E86', dangerSoft: '#3D1D1B', warn: '#F2C14E', warnSoft: '#3A2F12',
+  bubbleMe: '#123A36', bubble: '#1C1F23', chatBg: '#101214', shadow: '#000000',
+  container: '#1C1F23', containerHigh: '#262A2F', primaryContainer: '#3CC4B4', onPrimaryContainer: '#062421',
+  navy: '#ECEDEE', onNavy: '#101214', hero: ['#14524C', '#14524C'], onHero: '#FFFFFF',
 };
 export type Theme = typeof light;
-export const useTheme = () => (useColorScheme() === 'dark' ? dark : light);
+
+// ───── appearance: each person picks light / dark / follow the device, and an accent colour (kept on this device) ─────
+export type ThemeMode = 'system' | 'light' | 'dark';
+type Acc = { primary: string; primaryDark: string; primarySoft: string; primaryText: string };
+export const ACCENTS: Record<string, { name: string; light: Acc; dark: Acc }> = {
+  teal: { name: 'Teal', light: { primary: '#0F766E', primaryDark: '#0B524D', primarySoft: '#DDF1EE', primaryText: '#FFFFFF' }, dark: { primary: '#3CC4B4', primaryDark: '#A8EBE2', primarySoft: '#123A36', primaryText: '#062421' } },
+  blue: { name: 'Blue', light: { primary: '#2563EB', primaryDark: '#1E40AF', primarySoft: '#E0EAFF', primaryText: '#FFFFFF' }, dark: { primary: '#6EA8FE', primaryDark: '#C7DCFF', primarySoft: '#17305A', primaryText: '#071A3A' } },
+  violet: { name: 'Violet', light: { primary: '#6D4AD6', primaryDark: '#4C2FA8', primarySoft: '#ECE6FF', primaryText: '#FFFFFF' }, dark: { primary: '#A992FF', primaryDark: '#DCD2FF', primarySoft: '#2C2350', primaryText: '#160D33' } },
+  green: { name: 'Green', light: { primary: '#2E7D32', primaryDark: '#1B5E20', primarySoft: '#E3F2E4', primaryText: '#FFFFFF' }, dark: { primary: '#6FCF7A', primaryDark: '#CDEFD1', primarySoft: '#183A1C', primaryText: '#082A0D' } },
+  amber: { name: 'Amber', light: { primary: '#B45309', primaryDark: '#7C3A06', primarySoft: '#FCEFD9', primaryText: '#FFFFFF' }, dark: { primary: '#F2B04A', primaryDark: '#FBE2B5', primarySoft: '#3D2C10', primaryText: '#2A1A02' } },
+  rose: { name: 'Rose', light: { primary: '#BE185D', primaryDark: '#8A1043', primarySoft: '#FCE4EE', primaryText: '#FFFFFF' }, dark: { primary: '#F27BAA', primaryDark: '#FBD0E1', primarySoft: '#44172A', primaryText: '#2E0718' } },
+};
+let prefs: { mode: ThemeMode; accent: string } = { mode: 'system', accent: 'teal' };
+const prefListeners = new Set<() => void>();
+export const getAppearance = () => prefs;
+export function setAppearance(p: Partial<typeof prefs>) {
+  prefs = { ...prefs, ...p };
+  AsyncStorage.setItem('expensechat.theme', JSON.stringify(prefs)).catch(() => {});
+  prefListeners.forEach(f => f());
+}
+AsyncStorage.getItem('expensechat.theme').then(v => { if (v) { const p = JSON.parse(v); prefs = { mode: ['light', 'dark'].includes(p.mode) ? p.mode : 'system', accent: ACCENTS[p.accent] ? p.accent : 'teal' }; prefListeners.forEach(f => f()); } }).catch(() => {});
+export const useAppearance = () => useSyncExternalStore(cb => { prefListeners.add(cb); return () => prefListeners.delete(cb); }, getAppearance, getAppearance);
+/** true when the app is drawn dark, by choice or by following the device. */
+export function useIsDark() {
+  const device = useColorScheme();
+  const p = useAppearance();
+  return p.mode === 'system' ? device === 'dark' : p.mode === 'dark';
+}
+const themes = new Map<string, Theme>(); // one object per (mode, accent), so memoised children don't re-render for nothing
+export function useTheme(): Theme {
+  const isDark = useIsDark(), { accent } = useAppearance();
+  const k = `${isDark}-${accent}`;
+  if (!themes.has(k)) {
+    const a = ACCENTS[accent][isDark ? 'dark' : 'light'], base = isDark ? dark : light;
+    themes.set(k, { ...base, ...a, bubbleMe: a.primarySoft, primaryContainer: a.primary, onPrimaryContainer: a.primaryText,
+      hero: [isDark ? a.primarySoft : a.primary, isDark ? a.primarySoft : a.primary] });
+  }
+  return themes.get(k)!;
+}
 export const radius = { sm: 10, md: 14, lg: 20, pill: 999 };
 /** Card surface with a soft blue shadow. */
-export const shadow = (t: Theme): ViewStyle => ({ backgroundColor: t.card, shadowColor: t.shadow, shadowOpacity: 0.08, shadowRadius: 14, shadowOffset: { width: 0, height: 4 }, elevation: 2 });
+export const shadow = (t: Theme): ViewStyle => ({ backgroundColor: t.card, shadowColor: t.shadow, shadowOpacity: 0.05, shadowRadius: 6, shadowOffset: { width: 0, height: 1 }, elevation: 1 });
 export const glass = shadow;
 const float = (t: Theme): ViewStyle => ({ shadowColor: t.shadow, shadowOpacity: 0.22, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 6 });
 
@@ -83,9 +123,10 @@ export const Icon = ({ name, size = 20, color }: { name: IconName; size?: number
   return <Ionicons name={name} size={size} color={color ?? t.text} />;
 };
 
+// mid-tone so the same hue reads on the light and the dark ground; tints use it at 10-15% alpha
 export const STATUS_COLOR: Record<Status, string> = {
-  draft: '#64748B', submitted: '#2563EB', under_review: '#7C3AED', approved: '#059669', rejected: '#E11D48',
-  needs_info: '#EA580C', unpaid: '#D97706', paid: '#0D9488', closed: '#475569',
+  draft: '#7B8490', submitted: '#3B7DD8', under_review: '#8B6CD8', approved: '#2E9E62', rejected: '#D9534F',
+  needs_info: '#E08A2E', unpaid: '#C9962B', paid: '#169C8C', closed: '#6B7280',
 };
 
 export function StatusPill({ status, small, advance }: { status: Status; small?: boolean; advance?: boolean }) {
@@ -158,8 +199,8 @@ export function Field({ label, icon, right, ...props }: TextInputProps & { label
     <View style={{ gap: 6 }}>
       {label ? <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600', letterSpacing: 0.3 }}>{label}</Text> : null}
       <View style={[{ flexDirection: 'row', alignItems: props.multiline ? 'flex-start' : 'center', gap: 10, minHeight: 56,
-        backgroundColor: t.containerHigh, borderRadius: radius.md, paddingHorizontal: 14,
-        borderWidth: 1.5, borderColor: focus ? t.primary : 'transparent' }, props.style as ViewStyle]}>
+        backgroundColor: t.card, borderRadius: radius.md, paddingHorizontal: 14,
+        borderWidth: 1.5, borderColor: focus ? t.primary : t.border }, props.style as ViewStyle]}>
         {icon && <Ionicons name={icon} size={18} color={t.faint} style={props.multiline ? { marginTop: 14 } : undefined} />}
         <TextInput accessibilityLabel={label ?? props.placeholder} placeholderTextColor={t.faint} {...props}
           onFocus={e => { setFocus(true); props.onFocus?.(e); }} onBlur={e => { setFocus(false); props.onBlur?.(e); }}
@@ -182,7 +223,7 @@ export function DateField({ label, value, onChangeText, optional, style }: {
 }) {
   const t = useTheme();
   const quick: [string, string][] = [['Today', isoDay(0)], ['Yesterday', isoDay(-1)], ...(optional ? [['In 7 days', isoDay(7)] as [string, string]] : [])];
-  const box: ViewStyle = { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, backgroundColor: t.containerHigh, borderRadius: radius.md, paddingHorizontal: 14 };
+  const box: ViewStyle = { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, backgroundColor: t.card, borderRadius: radius.md, paddingHorizontal: 14, borderWidth: 1.5, borderColor: t.border };
   const onPick = (_: unknown, d?: Date) => d && onChangeText(fromDate(d));
   let input: ReactNode;
   if (Platform.OS === 'web') {
@@ -220,8 +261,9 @@ export function DateField({ label, value, onChangeText, optional, style }: {
           const on = value === d;
           return (
             <Pressable key={name} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onChangeText(d)}
-              style={{ minHeight: 36, paddingHorizontal: 14, borderRadius: radius.sm, justifyContent: 'center', backgroundColor: on ? t.navy : t.surface }}>
-              <Text style={{ color: on ? t.onNavy : t.text, fontSize: 13, fontWeight: '600' }}>{name}</Text>
+              style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center', borderWidth: 1.5,
+                borderColor: on ? t.primary : t.border, backgroundColor: on ? t.primarySoft : 'transparent' }}>
+              <Text style={{ color: on ? t.primaryDark : t.text, fontSize: 13, fontWeight: on ? '700' : '500' }}>{name}</Text>
             </Pressable>
           );
         })}
@@ -358,13 +400,14 @@ export function Sheet({ visible, onClose, title, options }: {
 export function Bars({ rows, format }: { rows: { label: string; total: number }[]; format: (n: number) => string }) {
   const t = useTheme();
   const max = Math.max(...rows.map(r => Number(r.total)), 1);
+  const sum = rows.reduce((a, r) => a + Number(r.total), 0) || 1;
   return (
     <View style={{ gap: 12 }}>
       {rows.map(r => (
         <View key={r.label} accessible accessibilityLabel={`${r.label}: ${format(Number(r.total))}`} style={{ gap: 6 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
             <Text style={{ color: t.text, fontSize: 14, fontWeight: '500', flex: 1 }} numberOfLines={1}>{r.label}</Text>
-            <Text style={{ color: t.text, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{format(Number(r.total))}</Text>
+            <Text style={{ color: t.text, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{format(Number(r.total))}<Text style={{ color: t.faint, fontWeight: '500' }}>  {Math.round((Number(r.total) / sum) * 100)}%</Text></Text>
           </View>
           <View style={{ height: 8, backgroundColor: t.surface, borderRadius: 4, overflow: 'hidden' }}>
             <View style={{ height: 8, width: `${Math.max((Number(r.total) / max) * 100, 2)}%`, backgroundColor: t.primary, borderRadius: 4 }} />
@@ -406,12 +449,11 @@ export function Chips<T extends string>({ options, value, onChange, label, scrol
           const on = o.id === value;
           return (
             <Pressable key={o.id} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => onChange(on ? null : o.id)}
-              style={{ minHeight: 36, flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 14, borderRadius: radius.sm,
-                backgroundColor: on ? t.navy : t.surface }}>
-              {o.icon && <Ionicons name={o.icon} size={16} color={on ? t.onNavy : t.muted} />}
-              <Text style={{ color: on ? t.onNavy : t.text, fontWeight: '600', fontSize: 13 }}>{o.name}</Text>
-              {on && <Ionicons name="checkmark-circle" size={15} color={t.onNavy} />}
-              
+ 
+              style={({ pressed }) => ({ minHeight: 40, flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 14, borderRadius: radius.pill,
+                borderWidth: 1.5, borderColor: on ? t.primary : t.border, backgroundColor: on ? t.primarySoft : pressed ? t.surface : 'transparent' })}>
+              {on ? <Ionicons name="checkmark" size={16} color={t.primary} /> : o.icon && <Ionicons name={o.icon} size={16} color={t.muted} />}
+              <Text style={{ color: on ? t.primaryDark : t.text, fontWeight: on ? '700' : '500', fontSize: 13 }}>{o.name}</Text>
             </Pressable>
           );
         })}
