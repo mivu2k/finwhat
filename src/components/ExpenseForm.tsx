@@ -66,7 +66,9 @@ export function ExpenseForm({ workspaceId, baseCurrency, initial, confidence, su
     const many = filled.length > 1;
     return {
       title: (many ? title.trim() || filled.map(l => l.description.trim()).join(', ').slice(0, 120) : filled[0]?.description.trim()) || null,
-      amount: total, currency: v.currency, expense_date: v.expense_date, category_id: v.category_id, vendor: v.vendor.trim() || null,
+      amount: total, currency: v.currency, expense_date: v.expense_date,
+      // several lines: each carries its own category; the claim takes the first line's so reports still group it
+      category_id: lines.length > 1 ? filled.find(l => l.category_id)?.category_id ?? v.category_id : v.category_id, vendor: v.vendor.trim() || null,
       payment_method: v.payment_method, tag: v.tag.trim() || null, notes: v.notes.trim() || null, due_date: v.due_date || null,
       fx_rate: foreign && v.fx_rate ? num(v.fx_rate) : null,
       // lines without their own category take the claim's, so category routing rules see them
@@ -128,7 +130,7 @@ export function ExpenseForm({ workspaceId, baseCurrency, initial, confidence, su
               style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: -8, marginBottom: 8, minHeight: 24 }}>
               <Ionicons name="pricetag-outline" size={12} color={l.category_id ? t.primary : t.faint} />
               <Text style={{ color: l.category_id ? t.primary : t.faint, fontSize: 12, fontWeight: '600' }}>
-                {cats.find(c => c.id === l.category_id)?.name ?? (catName ? `${catName} (claim)` : 'Category')}
+                {cats.find(c => c.id === l.category_id)?.name ?? 'Category'}
               </Text>
               <Ionicons name="chevron-down" size={11} color={l.category_id ? t.primary : t.faint} />
             </Pressable>
@@ -160,7 +162,7 @@ export function ExpenseForm({ workspaceId, baseCurrency, initial, confidence, su
       {/* everything else, small */}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {chip('calendar-outline', dayName(v.expense_date), () => setSheet('date'), low('expense_date'))}
-        {chip('pricetag-outline', catName ?? (filled.length > 1 ? 'Default category' : 'Category'), () => setSheet('category'), low('category'))}
+        {lines.length === 1 && chip('pricetag-outline', catName ?? 'Category', () => setSheet('category'), low('category'))}
         {!advance && chip(method?.[2] ?? 'card-outline', method?.[1] ?? 'Paid by', () => setSheet('method'), low('payment_method'))}
         {advance && chip('alarm-outline', v.due_date ? `Evidence by ${dayName(v.due_date)}` : 'Evidence due', () => setSheet('due'))}
       </View>
@@ -196,7 +198,7 @@ export function ExpenseForm({ workspaceId, baseCurrency, initial, confidence, su
       <Sheet visible={!!catLine} onClose={() => setCatLine(null)} title="Category for this line"
         options={[...cats.map(c => ({ icon: (c.id === lines.find(l => l.key === catLine)?.category_id ? 'checkmark-circle' : 'pricetag-outline') as IconName, label: c.name,
           onPress: () => catLine && setLine(catLine, { category_id: c.id }) })),
-          { icon: 'return-down-back-outline' as IconName, label: catName ? `Same as the claim (${catName})` : 'Same as the claim', onPress: () => catLine && setLine(catLine, { category_id: null }) }]} />
+          { icon: 'close-circle-outline' as IconName, label: 'No category', onPress: () => catLine && setLine(catLine, { category_id: null }) }]} />
       <Sheet visible={sheet === 'method'} onClose={() => setSheet(null)} title="Paid by"
         options={METHODS.map(([id, name, icon]) => ({ icon: (id === v.payment_method ? 'checkmark-circle' : icon) as IconName, label: name, onPress: () => set('payment_method')(id) }))} />
       <Sheet visible={sheet === 'currency'} onClose={() => setSheet(null)} title="Currency"
