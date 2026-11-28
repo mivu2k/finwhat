@@ -3,19 +3,20 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { readFileSync } from 'node:fs';
 
-/** Which AI to use. Comes from the workspace's AI settings, else from .env. provider: 'none' | 'anthropic' | 'openai' (any OpenAI-compatible server, local or cloud). */
+/** Which AI to use. Comes from the workspace's AI settings, else from .env. provider: 'none' | 'anthropic' | 'openai' (any OpenAI-compatible server, local or cloud) | 'builtin' (transcription inside this server). */
 export type AiConfig = {
   extract: { provider: string; url?: string | null; model?: string | null; key?: string | null };
   transcribe: { provider: string; url?: string | null; model?: string | null; key?: string | null };
 };
 export const envAiConfig = (): AiConfig => ({
   extract: { provider: process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'none', model: process.env.EXTRACT_MODEL, key: process.env.ANTHROPIC_API_KEY },
-  transcribe: { provider: process.env.OPENAI_API_KEY ? 'openai' : 'none', url: process.env.TRANSCRIBE_URL, model: process.env.TRANSCRIBE_MODEL, key: process.env.OPENAI_API_KEY },
+  transcribe: { provider: process.env.TRANSCRIBE_PROVIDER === 'builtin' ? 'builtin' : process.env.OPENAI_API_KEY ? 'openai' : 'none', url: process.env.TRANSCRIBE_URL, model: process.env.TRANSCRIBE_MODEL, key: process.env.OPENAI_API_KEY },
 });
 const bearer = (key?: string | null): Record<string, string> => (key ? { Authorization: `Bearer ${key}` } : {});
 const unslash = (u: string) => u.replace(/\/+$/, '');
 
 export async function transcribe(cfg: AiConfig['transcribe'], path: string, mime: string, fileName: string): Promise<{ text: string; language?: string }> {
+  if (cfg.provider === 'builtin') return (await import('./whisper.ts')).transcribeLocal(path);
   const form = new FormData();
   form.append('file', new Blob([readFileSync(path)], { type: mime }), fileName);
   form.append('model', cfg.model || 'whisper-1');

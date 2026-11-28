@@ -20,6 +20,7 @@ const READ = [
 const HEAR = [
   { id: 'none', name: 'Off', provider: 'none', url: '', model: '', hint: 'Voice notes stay playable, with no text.' },
   { id: 'openai', name: 'OpenAI Whisper', provider: 'openai', url: 'https://api.openai.com/v1/audio/transcriptions', model: 'whisper-1', hint: 'Cloud. Needs an OpenAI API key. Audio is sent to OpenAI.' },
+  { id: 'builtin', name: 'Built-in (this server)', provider: 'builtin', url: '', model: '', hint: 'Free and private: Whisper runs inside the ExpenseChat server, English and Urdu. First use downloads the model (about 250 MB); a 20-second note takes roughly 15-30 seconds on a CPU.' },
   { id: 'groq', name: 'Groq Whisper', provider: 'openai', url: 'https://api.groq.com/openai/v1/audio/transcriptions', model: 'whisper-large-v3', hint: 'Cloud, fast and low cost. Needs a Groq API key. Audio is sent to Groq.' },
   { id: 'custom', name: 'Local or other', provider: 'openai', url: 'http://localhost:8000/v1/audio/transcriptions', model: 'whisper-1', hint: 'Any Whisper-compatible server, such as speaches or whisper.cpp. Use its full transcription address.' },
 ];
@@ -36,7 +37,7 @@ function Section({ title, list, conf, choice, onChoose, onChange, keyPlaceholder
       <H>{title}</H>
       <Chips value={choice} onChange={v => v && onChoose(v)} options={list.map(x => ({ id: x.id, name: x.name }))} />
       <Text style={{ color: t.muted, fontSize: 13 }}>{opt.hint}</Text>
-      {conf.provider !== 'none' && <>
+      {conf.provider !== 'none' && conf.provider !== 'builtin' && <>
         {choice !== 'claude' && <Field label="Server address" icon="server-outline" autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="http://192.168.0.10:11434/v1" value={conf.url} onChangeText={url => onChange({ ...conf, url })} />}
         <Field label="Model" icon="hardware-chip-outline" autoCapitalize="none" autoCorrect={false} placeholder="Model name" value={conf.model} onChangeText={model => onChange({ ...conf, model })} />
         <Field label="API key" icon="key-outline" autoCapitalize="none" autoCorrect={false} secureTextEntry

@@ -40,6 +40,7 @@ On a phone running Expo Go, set `EXPO_PUBLIC_API_URL` to your machine's LAN IP, 
 - **Phase 1:** login, workspaces, channels, roles, form threads, the status workflow, comments, attachments, ledger.
 - **Phase 2:**
   - Voice notes: tap 🎙️ to record; the server transcribes them with any Whisper-compatible API (English and Urdu).
+  - Or with no outside service: choose **Built-in** under AI settings (or `TRANSCRIBE_PROVIDER=builtin`). Whisper small runs inside the server on the CPU; the model (~250 MB) downloads on first use. On a fresh install, if npm skipped install scripts, run `npm rebuild ffmpeg-static onnxruntime-node`.
   - Receipts: tap 📷 for camera, gallery or PDF.
   - **Convert to form**: Claude (`claude-opus-5-5`, structured JSON output) extracts amount, tax, date, vendor, category, line items and notes, with a confidence score per field. Fields under 70% are highlighted for the user to check.
   - Requires `OPENAI_API_KEY` (for transcription) and `ANTHROPIC_API_KEY` (for extraction). Server-side refusal fallback (`fallbacks: "default"`) is enabled.

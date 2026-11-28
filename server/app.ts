@@ -225,20 +225,22 @@ export function createApp(pool: Pool) {
     writeFileSync(join(UPLOADS, rel), req.body);
     const sha = createHash('sha256').update(req.body).digest('hex');
     await recordAttachment(pool, req.uid, threadId, channel_id, { id, name, mime, size: req.body.length, sha256: sha, storagePath: rel });
-    let transcript: string | null = null;
     const ai = mime.startsWith('audio/') ? await aiConfig(await threadWorkspace(threadId)) : null;
     if (ai && ai.transcribe.provider !== 'none') {
-      try {
-        const tr = await transcribe(ai.transcribe, join(UPLOADS, rel), mime, name);
-        transcript = tr.text;
-        await pool.query('INSERT INTO transcripts (id, thread_id, attachment_id, text, language) VALUES (?,?,?,?,?)', [randomUUID(), threadId, id, tr.text, tr.language ?? null]);
-        await systemMessage(pool, threadId, `Transcript${tr.language ? ` (${tr.language})` : ''}: ${tr.text}`);
-      } catch (e) {
-        console.error(e);
-        await systemMessage(pool, threadId, 'Transcription failed; fill the form manually or retry later.');
-      }
+      // in the background: a CPU model (or its first download) can take a while, and the upload must not wait for it.
+      // The transcript arrives as a message in the thread, which the app already refreshes.
+      void (async () => {
+        try {
+          const tr = await transcribe(ai.transcribe, join(UPLOADS, rel), mime, name);
+          await pool.query('INSERT INTO transcripts (id, thread_id, attachment_id, text, language) VALUES (?,?,?,?,?)', [randomUUID(), threadId, id, tr.text, tr.language ?? null]);
+          await systemMessage(pool, threadId, `Transcript${tr.language ? ` (${tr.language})` : ''}: ${tr.text}`);
+        } catch (e) {
+          console.error(e);
+          await systemMessage(pool, threadId, 'Transcription failed; fill the form manually or retry later.').catch(() => {});
+        }
+      })();
     }
-    return { id, transcript };
+    return { id, transcript: null };
   }));
   // password reset: a 6-digit code by email (printed to the server log until SMTP_URL is set)
   const codeHash = (uid: string, code: string) => hmac(`reset:${uid}:${code}`);
@@ -320,7 +322,7 @@ export function createApp(pool: Pool) {
   /** Blank key keeps the saved one; clear_key removes it. */
   const mergeAi = async (wsId: string, body: any) => {
     const old = await aiConfig(wsId);
-    const ex = cleanAi(body.extract, ['none', 'anthropic', 'openai']), tr = cleanAi(body.transcribe, ['none', 'openai']);
+    const ex = cleanAi(body.extract, ['none', 'anthropic', 'openai']), tr = cleanAi(body.transcribe, ['none', 'openai', 'builtin']);
     return { extract: { ...ex, key: body.extract?.clear_key ? null : ex.key || old.extract.key || null }, transcribe: { ...tr, key: body.transcribe?.clear_key ? null : tr.key || old.transcribe.key || null } };
   };
   app.put('/workspaces/:id/ai', auth, json, r(async req => {
