@@ -81,7 +81,9 @@ test('offline mode: seeded workspace, full expense lifecycle, uploads, dashboard
   assert.ok(after.includes('Hand tools') && !after.includes('Fuel'));
   assert.equal((await call('GET', `/threads/${id}`)).status, 'paid');
 
-  await assert.rejects(call('POST', `/threads/${id}/extract`), /AI is not set up/);
+  // no AI set up: the phone reads it with its own rules (here from what the submitter typed)
+  const off = await call('POST', `/threads/${id}/extract`);
+  assert.ok(off.fields && 'amount' in off.fields);
   // AI settings live on the phone; the key goes in and never comes back out
   await call('PUT', `/workspaces/${ws.id}/ai`, { extract: { provider: 'gemini', key: 'k1' }, transcribe: { provider: 'builtin' } });
   const ai = await call('GET', `/workspaces/${ws.id}/ai`);

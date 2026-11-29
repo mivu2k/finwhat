@@ -1,0 +1,11 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+group = 'expo.modules.receiptocr'
+version = '1.0.0'
+android { namespace "expo.modules.receiptocr" }
+dependencies {
+  // unbundled: Play Services downloads and shares the Latin model, so it adds almost nothing to the APK
+  implementation 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.1'
+}

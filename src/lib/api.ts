@@ -86,7 +86,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
 // ───── offline outbox: creates (threads, comments, uploads) queued in order and replayed ─────
 type Job =
   | { kind: 'req'; method: string; path: string; body?: unknown }
-  | { kind: 'upload'; threadId: string; uri: string; name: string; mime: string; clientId: string };
+  | { kind: 'upload'; threadId: string; uri: string; name: string; mime: string; clientId: string; transcript?: string | null };
 
 async function readOutbox(): Promise<Job[]> { return JSON.parse((await AsyncStorage.getItem(OUTBOX)) ?? '[]'); }
 async function writeOutbox(jobs: Job[]) { await AsyncStorage.setItem(OUTBOX, JSON.stringify(jobs)); outboxListeners.forEach(f => f(jobs.length)); }
@@ -104,8 +104,8 @@ export async function send(method: string, path: string, body?: unknown): Promis
   }
 }
 
-export async function uploadFile(threadId: string, uri: string, name: string, mime: string): Promise<{ queued: boolean; transcript?: string | null }> {
-  const job: Job = { kind: 'upload', threadId, uri, name, mime, clientId: uuid() };
+export async function uploadFile(threadId: string, uri: string, name: string, mime: string, transcript?: string | null): Promise<{ queued: boolean; transcript?: string | null }> {
+  const job: Job = { kind: 'upload', threadId, uri, name, mime, clientId: uuid(), transcript };
   if ((await readOutbox()).length) { await writeOutbox([...(await readOutbox()), job]); flushOutbox(); return { queued: true }; }
   try { return { queued: false, ...(await doUpload(job)) }; }
   catch (e) {
@@ -116,7 +116,7 @@ export async function uploadFile(threadId: string, uri: string, name: string, mi
 }
 
 async function doUpload(j: Extract<Job, { kind: 'upload' }>) {
-  if (MODE === 'local') return localUpload(j.threadId, j.uri, j.name, j.mime, j.clientId);
+  if (MODE === 'local') return localUpload(j.threadId, j.uri, j.name, j.mime, j.clientId, j.transcript);
   // ponytail: on web, blob: URIs die on reload, so web offline uploads only survive within the session.
   const blob = await (await fetch(j.uri)).blob();
   let res: Response;

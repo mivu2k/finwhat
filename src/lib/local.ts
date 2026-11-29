@@ -8,7 +8,8 @@ import { expand, parseRow, translate, translateSchema, type Param } from '../../
 import { MIGRATIONS, SCHEMA } from '../../server/schema.ts';
 import { canComment } from './workflow.ts';
 import { REPORTS, rows, systemMessage } from '../../server/core.ts';
-import { extract, setAiIo, testExtract, transcribe, type AiConfig } from '../../server/aiCore.ts';
+import { extract, setAiIo, testExtract, transcribe, type AiConfig, type Extraction } from '../../server/aiCore.ts';
+import { readReceipt, readSpoken } from './offlineRead.ts';
 
 export const LOCAL_UID = 'local-user';
 const uuid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
@@ -68,7 +69,8 @@ function engine() {
       const ws = await createWorkspace(pool as any, LOCAL_UID, 'My expenses');
       await createChannel(pool as any, LOCAL_UID, ws, 'General', false); // no second person to approve: submit = approved
     }
-    const routes = coreRoutes(pool as any, { ai: async w => { const c = await aiConfig(pool, w); return { extract: c.extract.provider !== 'none', transcribe: c.transcribe.provider !== 'none' }; }, fileUrl: (_req, id) => fileFor(id).uri,
+    const routes = coreRoutes(pool as any, { // the on-device reader always works; a cloud AI only improves it
+      ai: async () => ({ extract: true, transcribe: true }), fileUrl: (_req, id) => fileFor(id).uri,
       removeFiles: files => { for (const f of files) try { fileFor(f.id).delete(); } catch { /* already gone */ } } });
     return { pool, routes: [...aiRoutes(pool), ...routes], db };
   })();
@@ -115,7 +117,6 @@ function aiRoutes(pool: P): Route[] {
       const t = await one(pool as any, 'SELECT * FROM threads WHERE id = ?', [params.id]);
       if (!t) throw new HttpError(404, 'thread not found');
       const ai = await aiConfig(pool, (await wsOfThread(pool, params.id)).w);
-      if (ai.extract.provider === 'none') throw new HttpError(503, 'AI is not set up. Set it up under Channels → workspace menu → AI settings.');
       const texts = (await rows(pool as any, 'SELECT text FROM transcripts WHERE thread_id = ? ORDER BY created_at', [params.id])).map(r => r.text);
       const notes = (await rows(pool as any, `SELECT body FROM thread_messages WHERE thread_id = ? AND type = 'text' ORDER BY created_at LIMIT 10`, [params.id])).map(r => `Submitter wrote: ${r.body}`);
       const files = (await rows(pool as any, `SELECT storage_path, mime FROM attachments WHERE thread_id = ? AND (mime LIKE 'image/%' OR mime = 'application/pdf') ORDER BY created_at DESC LIMIT 5`, [params.id]))
@@ -123,14 +124,28 @@ function aiRoutes(pool: P): Route[] {
       if (!texts.length && !files.length && !notes.length) throw new HttpError(400, 'nothing to extract from: add a voice note, photo or comment first');
       const cats = await rows(pool as any, 'SELECT k.id, k.name FROM categories k JOIN channels c ON c.workspace_id = k.workspace_id WHERE c.id = ?', [t.channel_id]);
       const me = await one(pool as any, 'SELECT default_currency FROM users WHERE id = ?', [LOCAL_UID]);
-      const result = await extract(ai.extract, { texts: [...texts, ...notes], files, categories: cats.map(c => c.name), defaultCurrency: me?.default_currency ?? 'PKR',
-        today: new Date().toISOString().slice(0, 10) }).catch(e => { throw new HttpError(502, `AI: ${short(e)}`); });
+      const input = { texts: [...texts, ...notes], files, categories: cats.map(c => c.name), defaultCurrency: me?.default_currency ?? 'PKR', today: new Date().toISOString().slice(0, 10) };
+      // cloud AI when it is set up and reachable, else the phone reads it itself
+      let model = ai.extract.model ?? ai.extract.provider, result: Extraction | null = null, cloudErr = '';
+      if (ai.extract.provider !== 'none') result = await extract(ai.extract, input).catch(e => { cloudErr = short(e); return null; });
+      if (!result) { model = 'on-device'; result = await readOffline(input); }
+      if (!result) throw new HttpError(502, cloudErr ? `AI: ${cloudErr}` : 'Nothing readable: on this phone only photos of printed receipts and voice notes can be read without internet.');
       await pool.query('INSERT INTO extractions (id, thread_id, fields, line_items, model, created_by) VALUES (?,?,?,?,?,?)',
-        [uuid(), params.id, JSON.stringify(result.fields), JSON.stringify(result.line_items), ai.extract.model ?? ai.extract.provider, LOCAL_UID]);
+        [uuid(), params.id, JSON.stringify(result.fields), JSON.stringify(result.line_items), model, LOCAL_UID]);
       const catName = String(result.fields.category.value ?? '').toLowerCase();
       return { ...result, category_id: cats.find(c => c.name.toLowerCase() === catName)?.id ?? null };
     } },
   ];
+}
+
+/** On-device reading: ML Kit text from photos (Android), then rules; spoken notes go through the same rules. */
+async function readOffline(i: { texts: string[]; files: { path: string; mime: string }[]; categories: string[]; defaultCurrency: string; today: string }) {
+  const ocr = await import('receipt-ocr').then(m => m.readText).catch(() => null);
+  for (const f of i.files.filter(x => x.mime.startsWith('image/'))) {
+    const text = ocr && await ocr(f.path).catch(() => null);
+    if (text?.trim()) return readReceipt(text, i);
+  }
+  return i.texts.length ? readSpoken(i.texts.join('\n').replace(/^Submitter wrote: /gm, ''), i) : null;
 }
 
 const OFFLINE_ONLY: Record<string, string> = {
@@ -156,7 +171,8 @@ export async function localRequest(method: string, fullPath: string, body?: unkn
 }
 
 /** Keep a picked/recorded file in the app's storage and attach it to the thread. */
-export async function localUpload(threadId: string, uri: string, name: string, mime: string, id: string) {
+/** transcript: text the phone's own speech recognizer heard while recording; it replaces the cloud transcription. */
+export async function localUpload(threadId: string, uri: string, name: string, mime: string, id: string, transcript?: string | null) {
   const { pool } = await engine();
   const { role, channel_id, status } = await threadRoleOf(pool, LOCAL_UID, threadId);
   if (!canComment(role)) throw new HttpError(403, 'viewers cannot upload');
@@ -167,6 +183,11 @@ export async function localUpload(threadId: string, uri: string, name: string, m
   await recordAttachment(pool, LOCAL_UID, threadId, channel_id, {
     id, name: name.replace(/[^\w.-]/g, '_').slice(0, 120), mime, size: dest.size ?? 0, sha256: null, storagePath: dest.uri,
   });
+  if (transcript?.trim()) {
+    await pool.query('INSERT INTO transcripts (id, thread_id, attachment_id, text, language) VALUES (?,?,?,?,?)', [uuid(), threadId, id, transcript.trim(), 'en']);
+    await systemMessage(pool as any, threadId, `Transcript (on this phone): ${transcript.trim()}`);
+    return { id, transcript: transcript.trim() };
+  }
   const ai = mime.startsWith('audio/') ? await aiConfig(pool, (await wsOfThread(pool, threadId)).w) : null;
   if (ai && ai.transcribe.provider !== 'none') void (async () => { // in the background, like the server: the transcript arrives as a thread message
     try {
