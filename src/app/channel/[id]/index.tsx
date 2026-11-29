@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { FlatList, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
@@ -161,6 +161,8 @@ export default function ChannelThreads() {
           </View>
         )}
       </View>
+      {/* edge-to-edge Android does not resize for the keyboard: lift the feed and chat box ourselves */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'} keyboardVerticalOffset={insets.top + 56}>
       <FlatList
         inverted // chat order: newest at the bottom, scroll up for older
         data={shown}
@@ -213,6 +215,7 @@ export default function ChannelThreads() {
           <Text style={{ color: t.muted, textAlign: 'center' }}>You can read this channel but not post in it.</Text>
         </View>
       )}
+      </KeyboardAvoidingView>
       <Sheet visible={formMenu} onClose={() => setFormMenu(false)} title="Open a form" options={[
         { icon: 'receipt-outline', label: 'Expense', hint: 'One receipt or invoice, with as many lines as it has', onPress: () => router.push(`/channel/${id}/new`) },
         { icon: 'grid-outline', label: 'Several at once', hint: 'A spreadsheet: one row per expense', onPress: () => router.push(`/channel/${id}/new?view=sheet`) },
