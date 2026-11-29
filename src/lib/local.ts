@@ -1,13 +1,14 @@
 // Offline mode: the whole API runs on the phone. Same route handlers as the server (server/core.ts), over expo-sqlite,
 // with the server's MySQL-dialect SQL translated by the same code the server's SQLite backend uses (server/sqlDialect.ts).
-// Single user ("you", owner of everything); no login, no AI, no exports.
+// Single user ("you", owner of everything); no login, no exports. AI calls go straight from the phone to the provider set in AI settings.
 import * as SQLite from 'expo-sqlite';
 import { Directory, File, Paths } from 'expo-file-system';
 import { HttpError, coreRoutes, createChannel, createWorkspace, one, recordAttachment, setIdGenerator, threadRoleOf, type Route } from '../../server/core.ts';
 import { expand, parseRow, translate, translateSchema, type Param } from '../../server/sqlDialect.ts';
 import { MIGRATIONS, SCHEMA } from '../../server/schema.ts';
 import { canComment } from './workflow.ts';
-import { REPORTS } from '../../server/core.ts';
+import { REPORTS, rows, systemMessage } from '../../server/core.ts';
+import { extract, setAiIo, testExtract, transcribe, type AiConfig } from '../../server/aiCore.ts';
 
 export const LOCAL_UID = 'local-user';
 const uuid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
@@ -15,6 +16,8 @@ const uuid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => 
   return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
 });
 setIdGenerator(uuid);
+// stored paths are file:// URIs on the phone; no address guard: this phone's owner is the only one typing addresses
+setAiIo({ base64: async p => new File(p).base64(), formFile: async (p, type, name) => ({ uri: p, type, name }) });
 
 const files = () => { const d = new Directory(Paths.document, 'attachments'); d.create({ idempotent: true, intermediates: true }); return d; };
 const fileFor = (id: string) => new File(files(), id);
@@ -65,15 +68,72 @@ function engine() {
       const ws = await createWorkspace(pool as any, LOCAL_UID, 'My expenses');
       await createChannel(pool as any, LOCAL_UID, ws, 'General', false); // no second person to approve: submit = approved
     }
-    const routes = coreRoutes(pool as any, { ai: async () => ({ transcribe: false, extract: false }), fileUrl: (_req, id) => fileFor(id).uri,
+    const routes = coreRoutes(pool as any, { ai: async w => { const c = await aiConfig(pool, w); return { extract: c.extract.provider !== 'none', transcribe: c.transcribe.provider !== 'none' }; }, fileUrl: (_req, id) => fileFor(id).uri,
       removeFiles: files => { for (const f of files) try { fileFor(f.id).delete(); } catch { /* already gone */ } } });
-    return { pool, routes, db };
+    return { pool, routes: [...aiRoutes(pool), ...routes], db };
   })();
   return ready;
 }
 
+// ponytail: keys sit in the app's private SQLite file (and in backups); move them to expo-secure-store if the phone is shared
+type P = ReturnType<typeof makePool>;
+async function aiConfig(pool: P, ws: string): Promise<AiConfig> {
+  const r = await one(pool as any, 'SELECT * FROM ai_settings WHERE workspace_id = ?', [ws]);
+  if (!r) return { extract: { provider: 'none' }, transcribe: { provider: 'none' } };
+  return { extract: { provider: r.extract_provider, url: r.extract_url, model: r.extract_model, key: r.extract_key },
+    transcribe: { provider: r.transcribe_provider, url: r.transcribe_url, model: r.transcribe_model, key: r.transcribe_key } };
+}
+const wsOfThread = async (pool: P, id: string) => (await one(pool as any, 'SELECT c.workspace_id AS w, t.channel_id FROM threads t JOIN channels c ON c.id = t.channel_id WHERE t.id = ?', [id]));
+const short = (e: unknown) => String((e as Error)?.message ?? e).slice(0, 200);
+function aiRoutes(pool: P): Route[] {
+  const merge = async (ws: string, b: any): Promise<AiConfig> => {
+    const old = await aiConfig(pool, ws);
+    const one_ = (x: any, o: AiConfig['extract'], kinds: string[]) => ({ provider: kinds.includes(x?.provider) ? x.provider : 'none', url: String(x?.url ?? '').trim() || null,
+      model: String(x?.model ?? '').trim() || null, key: x?.clear_key ? null : String(x?.key ?? '').trim() || o.key || null });
+    return { extract: one_(b.extract, old.extract, ['none', 'anthropic', 'openai', 'gemini']), transcribe: one_(b.transcribe, old.transcribe, ['none', 'openai', 'gemini']) };
+  };
+  return [
+    { m: 'GET', p: '/workspaces/:id/ai', h: async ({ params }) => {
+      const c = await aiConfig(pool, params.id);
+      const pub = (x: AiConfig['extract']) => ({ provider: x.provider, url: x.url ?? '', model: x.model ?? '', has_key: !!x.key });
+      return { extract: pub(c.extract), transcribe: pub(c.transcribe), from_env: false, on_phone: true };
+    } },
+    { m: 'PUT', p: '/workspaces/:id/ai', h: async ({ params, body }) => {
+      const c = await merge(params.id, body);
+      await pool.query('DELETE FROM ai_settings WHERE workspace_id = ?', [params.id]);
+      await pool.query('INSERT INTO ai_settings (workspace_id, extract_provider, extract_url, extract_model, extract_key, transcribe_provider, transcribe_url, transcribe_model, transcribe_key) VALUES (?,?,?,?,?,?,?,?,?)',
+        [params.id, c.extract.provider, c.extract.url, c.extract.model, c.extract.key, c.transcribe.provider, c.transcribe.url, c.transcribe.model, c.transcribe.key]);
+      return { ok: true };
+    } },
+    { m: 'POST', p: '/workspaces/:id/ai/test', h: async ({ params, body }) => {
+      const c = await merge(params.id, body);
+      if (c.extract.provider === 'none') throw new HttpError(400, 'choose an AI first');
+      const t0 = Date.now();
+      try { await testExtract(c.extract); return { ok: true, ms: Date.now() - t0 }; } catch (e) { return { ok: false, error: short(e) }; }
+    } },
+    { m: 'POST', p: '/threads/:id/extract', h: async ({ params }) => {
+      const t = await one(pool as any, 'SELECT * FROM threads WHERE id = ?', [params.id]);
+      if (!t) throw new HttpError(404, 'thread not found');
+      const ai = await aiConfig(pool, (await wsOfThread(pool, params.id)).w);
+      if (ai.extract.provider === 'none') throw new HttpError(503, 'AI is not set up. Set it up under Channels → workspace menu → AI settings.');
+      const texts = (await rows(pool as any, 'SELECT text FROM transcripts WHERE thread_id = ? ORDER BY created_at', [params.id])).map(r => r.text);
+      const notes = (await rows(pool as any, `SELECT body FROM thread_messages WHERE thread_id = ? AND type = 'text' ORDER BY created_at LIMIT 10`, [params.id])).map(r => `Submitter wrote: ${r.body}`);
+      const files = (await rows(pool as any, `SELECT storage_path, mime FROM attachments WHERE thread_id = ? AND (mime LIKE 'image/%' OR mime = 'application/pdf') ORDER BY created_at DESC LIMIT 5`, [params.id]))
+        .map(a => ({ path: a.storage_path, mime: a.mime }));
+      if (!texts.length && !files.length && !notes.length) throw new HttpError(400, 'nothing to extract from: add a voice note, photo or comment first');
+      const cats = await rows(pool as any, 'SELECT k.id, k.name FROM categories k JOIN channels c ON c.workspace_id = k.workspace_id WHERE c.id = ?', [t.channel_id]);
+      const me = await one(pool as any, 'SELECT default_currency FROM users WHERE id = ?', [LOCAL_UID]);
+      const result = await extract(ai.extract, { texts: [...texts, ...notes], files, categories: cats.map(c => c.name), defaultCurrency: me?.default_currency ?? 'PKR',
+        today: new Date().toISOString().slice(0, 10) }).catch(e => { throw new HttpError(502, `AI: ${short(e)}`); });
+      await pool.query('INSERT INTO extractions (id, thread_id, fields, line_items, model, created_by) VALUES (?,?,?,?,?,?)',
+        [uuid(), params.id, JSON.stringify(result.fields), JSON.stringify(result.line_items), ai.extract.model ?? ai.extract.provider, LOCAL_UID]);
+      const catName = String(result.fields.category.value ?? '').toLowerCase();
+      return { ...result, category_id: cats.find(c => c.name.toLowerCase() === catName)?.id ?? null };
+    } },
+  ];
+}
+
 const OFFLINE_ONLY: Record<string, string> = {
-  '/threads/:id/extract': 'Reading receipts with AI needs server mode.',
   '/export-link': 'Exports need server mode.',
 };
 
@@ -107,6 +167,14 @@ export async function localUpload(threadId: string, uri: string, name: string, m
   await recordAttachment(pool, LOCAL_UID, threadId, channel_id, {
     id, name: name.replace(/[^\w.-]/g, '_').slice(0, 120), mime, size: dest.size ?? 0, sha256: null, storagePath: dest.uri,
   });
+  const ai = mime.startsWith('audio/') ? await aiConfig(pool, (await wsOfThread(pool, threadId)).w) : null;
+  if (ai && ai.transcribe.provider !== 'none') void (async () => { // in the background, like the server: the transcript arrives as a thread message
+    try {
+      const tr = await transcribe(ai.transcribe, dest.uri, mime, name);
+      await pool.query('INSERT INTO transcripts (id, thread_id, attachment_id, text, language) VALUES (?,?,?,?,?)', [uuid(), threadId, id, tr.text, tr.language ?? null]);
+      await systemMessage(pool as any, threadId, `Transcript${tr.language ? ` (${tr.language})` : ''}: ${tr.text}`);
+    } catch (e) { await systemMessage(pool as any, threadId, `Transcription failed (${short(e)}); fill the form by hand or send the voice note again.`).catch(() => {}); }
+  })();
   return { id, transcript: null };
 }
 

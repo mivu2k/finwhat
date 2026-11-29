@@ -686,7 +686,7 @@ export const REPORTS: Record<string, { title: string; statuses: string[]; advanc
 /** What a route handler sees: the signed-in user plus the parsed request. */
 type LineItemRow = { qty: number; amount: number; category_id?: string | null };
 export type Ctx = { uid: string; params: Record<string, string>; query: Record<string, any>; body: any };
-export type Route = { m: 'GET' | 'POST' | 'PATCH' | 'DELETE'; p: string; h: (req: Ctx) => Promise<unknown> };
+export type Route = { m: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; p: string; h: (req: Ctx) => Promise<unknown> };
 export type CoreEnv = { ai: (workspaceId: string) => Promise<{ transcribe: boolean; extract: boolean }>; fileUrl: (req: Ctx, attachmentId: string) => string;
   /** best effort: remove stored files after their records are deleted */ removeFiles?: (a: { id: string; storage_path: string }[]) => void };
 

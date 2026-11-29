@@ -3,7 +3,7 @@ import { Pressable, SectionList, Text, View } from 'react-native';
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MODE, api, errMsg } from '../../lib/api';
+import { api, errMsg } from '../../lib/api';
 import { useT } from '../../lib/i18n';
 import { Alert, Avatar, BottomSheet, Button, Chips, Empty, Field, HeroPanel, IconButton, Screen, SectionTitle, Sheet, Skeleton, StatusPill, ago, money, radius, shadow, useTheme } from '../../lib/ui';
 import type { Status } from '../../lib/workflow';
@@ -133,7 +133,7 @@ export default function Channels() {
         { icon: 'add-circle-outline', label: tr('New channel'), onPress: () => setCreating({ kind: 'channel', ws: wsMenu }) },
         { icon: 'pricetags-outline', label: 'Categories', onPress: () => router.push(`/workspace/${wsMenu.id}/categories`) },
         { icon: 'speedometer-outline', label: 'Budgets', onPress: () => router.push(`/workspace/${wsMenu.id}/budgets`) },
-        ...(MODE === 'server' && wsMenu.role === 'admin' ? [{ icon: 'sparkles-outline' as const, label: 'AI settings', hint: 'Cloud API or your own local AI', onPress: () => router.push(`/workspace/${wsMenu.id}/ai`) }] : []),
+        ...(wsMenu.role === 'admin' ? [{ icon: 'sparkles-outline' as const, label: 'AI settings', hint: 'Cloud API or your own local AI', onPress: () => router.push(`/workspace/${wsMenu.id}/ai`) }] : []),
       ] : []} />
       <Sheet visible={sheet} onClose={() => setSheet(false)} title="Create" options={[
         ...data.map(w => ({ icon: 'chatbubble-ellipses-outline' as const, label: `${tr('New channel')} in ${w.name}`, onPress: () => setCreating({ kind: 'channel', ws: w }) })),

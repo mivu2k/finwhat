@@ -81,7 +81,13 @@ test('offline mode: seeded workspace, full expense lifecycle, uploads, dashboard
   assert.ok(after.includes('Hand tools') && !after.includes('Fuel'));
   assert.equal((await call('GET', `/threads/${id}`)).status, 'paid');
 
-  await assert.rejects(call('POST', `/threads/${id}/extract`), /server mode/);
+  await assert.rejects(call('POST', `/threads/${id}/extract`), /AI is not set up/);
+  // AI settings live on the phone; the key goes in and never comes back out
+  await call('PUT', `/workspaces/${ws.id}/ai`, { extract: { provider: 'gemini', key: 'k1' }, transcribe: { provider: 'builtin' } });
+  const ai = await call('GET', `/workspaces/${ws.id}/ai`);
+  assert.deepEqual([ai.extract.provider, ai.extract.has_key, ai.extract.key, ai.transcribe.provider, ai.on_phone], ['gemini', true, undefined, 'none', true]);
+  await call('PUT', `/workspaces/${ws.id}/ai`, { extract: { provider: 'gemini', key: '' }, transcribe: { provider: 'none' } });
+  assert.equal((await call('GET', `/workspaces/${ws.id}/ai`)).extract.has_key, true); // blank keeps the saved key
   await assert.rejects(call('POST', `/threads/${id}/transition`, { to: 'submitted' }), /not allowed/);
 
   // backup round trip: wipe by restoring an old copy, then the newer data and the file come back
