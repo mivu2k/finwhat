@@ -1,6 +1,6 @@
 import { ActivityIndicator, Animated, Easing, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, useColorScheme,
   type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
-import { createElement, useEffect, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
+import { createElement, useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
@@ -51,17 +51,39 @@ export const hueAccent = (h: number) => ({ name: 'Custom',
   light: { primary: `hsl(${h}, 70%, 34%)`, primaryDark: `hsl(${h}, 72%, 24%)`, primarySoft: `hsl(${h}, 60%, 92%)`, primaryText: '#FFFFFF' },
   dark: { primary: `hsl(${h}, 65%, 62%)`, primaryDark: `hsl(${h}, 70%, 84%)`, primarySoft: `hsl(${h}, 40%, 18%)`, primaryText: `hsl(${h}, 60%, 9%)` } });
 export const accentSet = (id: string) => ACCENTS[id] ?? (/^h\d{1,3}$/.test(id) ? hueAccent(Number(id.slice(1)) % 360) : ACCENTS.teal);
-let prefs: { mode: ThemeMode; accent: string; style: string; bg: string | null } = { mode: 'system', accent: 'teal', style: 'glass', bg: null };
+let prefs: { mode: ThemeMode; accent: string; style: string; bg: string | null; palette: string | null } = { mode: 'system', accent: 'teal', style: 'glass', bg: null, palette: null };
+// ───── 3-colour palette (base 60% / support 30% / accent 10%): "#090709,#CAC8C7,#D12D23". Overrides mode, accent and background. ─────
+export const PALETTE_RE = /^#[0-9a-f]{6},#[0-9a-f]{6},#[0-9a-f]{6}$/i;
+const rgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const hex = (c: number[]) => '#' + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+export const mix = (a: string, b: string, k: number) => { const x = rgb(a), y = rgb(b); return hex(x.map((v, i) => v + (y[i] - v) * k)); };
+export const lum = (h: string) => { const [r, g, b] = rgb(h).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+export const hslHex = (h: number, s: number, l: number) => { s /= 100; l /= 100; const f = (n: number) => { const k = (n + h / 30) % 12; return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); }; return hex([f(0) * 255, f(8) * 255, f(4) * 255]); };
+export const hexHsl = (hx: string) => { const [r, g, b] = rgb(hx).map(v => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return [0, 0, Math.round(l * 100)];
+  const s = d / (1 - Math.abs(2 * l - 1)), h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [Math.round((h * 60 + 360) % 360), Math.round(s * 100), Math.round(l * 100)]; };
+function paletteTokens(p: string): Partial<Theme> {
+  const [base, sup, acc] = p.split(','), dk = lum(base) < 0.2;
+  const text = dk ? (lum(sup) > 0.3 ? sup : '#F2F2F2') : (lum(sup) < 0.1 ? sup : '#151515');
+  const card = mix(base, sup, dk ? 0.1 : 0.06), onAcc = lum(acc) > 0.35 ? '#111111' : '#FFFFFF';
+  return { bg: base, chatBg: base, text, muted: mix(text, base, 0.3), faint: mix(text, base, 0.5), border: mix(base, sup, 0.22),
+    card, container: card, containerHigh: mix(base, sup, 0.16), surface: mix(base, sup, dk ? 0.05 : 0.1), bubble: card,
+    primary: acc, primaryText: onAcc, primaryContainer: acc, onPrimaryContainer: onAcc, primarySoft: mix(base, acc, 0.18), bubbleMe: mix(base, acc, 0.18),
+    primaryDark: dk ? mix(acc, '#FFFFFF', 0.45) : mix(acc, '#000000', 0.3), hero: [acc, acc], glassEdge: mix(base, sup, 0.3), blobA: acc, blobB: sup, blobC: mix(acc, sup, 0.5) };
+}
 const prefListeners = new Set<() => void>();
 export const getAppearance = () => prefs;
 export function setAppearance(p: Partial<typeof prefs>) {
-  prefs = { ...prefs, ...p };
+  prefs = { ...prefs, ...p }; touched = true;
   applyRadius();
   AsyncStorage.setItem('expensechat.theme', JSON.stringify(prefs)).catch(() => {});
   prefListeners.forEach(f => f());
 }
-AsyncStorage.getItem('expensechat.theme').then(v => { if (v) { const p = JSON.parse(v); prefs = { mode: ['light', 'dark'].includes(p.mode) ? p.mode : 'system', accent: ACCENTS[p.accent] || /^h\d{1,3}$/.test(p.accent) ? p.accent : 'teal',
-  style: STYLES[p.style] ? p.style : 'glass', bg: /^h\d{1,3}$/.test(p.bg ?? '') ? p.bg : null }; applyRadius(); prefListeners.forEach(f => f()); } }).catch(() => {});
+// the device copy only fills in until something newer (the profile, a tap) has been applied
+let touched = false;
+AsyncStorage.getItem('expensechat.theme').then(v => { if (v && !touched) { const p = JSON.parse(v); prefs = { mode: ['light', 'dark'].includes(p.mode) ? p.mode : 'system', accent: ACCENTS[p.accent] || /^h\d{1,3}$/.test(p.accent) ? p.accent : 'teal',
+  style: STYLES[p.style] ? p.style : 'glass', bg: /^h\d{1,3}$/.test(p.bg ?? '') ? p.bg : null, palette: PALETTE_RE.test(p.palette ?? '') ? p.palette : null }; applyRadius(); prefListeners.forEach(f => f()); } }).catch(() => {});
 export const useAppearance = () => useSyncExternalStore(cb => { prefListeners.add(cb); return () => prefListeners.delete(cb); }, getAppearance, getAppearance);
 /** true when the app is drawn dark, by choice or by following the device. */
 export function useIsDark() {
@@ -71,9 +93,9 @@ export function useIsDark() {
 }
 const themes = new Map<string, Theme>(); // one object per (mode, accent), so memoised children don't re-render for nothing
 export function useTheme(): Theme {
-  const deviceDark = useIsDark(), { accent, style, bg } = useAppearance();
-  const st = STYLES[style] ?? STYLES.glass, isDark = st.forceDark || deviceDark;
-  const k = `${isDark}-${accent}-${style}-${bg}`;
+  const deviceDark = useIsDark(), { accent, style, bg, palette } = useAppearance();
+  const st = STYLES[style] ?? STYLES.glass, isDark = palette ? lum(palette.slice(0, 7)) < 0.2 : st.forceDark || deviceDark;
+  const k = `${isDark}-${accent}-${style}-${bg}-${palette}`;
   if (!themes.has(k)) {
     const a = accentSet(accent)[isDark ? 'dark' : 'light'], base = isDark ? dark : light;
     const t0 = { ...base, ...a, bubbleMe: a.primarySoft, primaryContainer: a.primary, onPrimaryContainer: a.primaryText,
@@ -81,8 +103,10 @@ export function useTheme(): Theme {
     // a picked background wins over the style's own ground; set before the style too, so styles built on the ground (neumorphism) follow it
     const pickedBg = bg ? (isDark ? `hsl(${Number(bg.slice(1))}, 28%, 8%)` : `hsl(${Number(bg.slice(1))}, 45%, 93%)`) : null;
     if (pickedBg) t0.bg = t0.chatBg = pickedBg;
+    if (palette) Object.assign(t0, paletteTokens(palette));
     const t1 = { ...t0, ...st.tokens?.(t0, isDark) };
     if (pickedBg) t1.bg = t1.chatBg = pickedBg;
+    if (palette) Object.assign(t1, paletteTokens(palette)); // the palette's colours win; the style keeps its shapes
     themes.set(k, t1);
   }
   return themes.get(k)!;
@@ -149,23 +173,25 @@ export const raised = (t: Theme, d = 6): ViewStyle => recipe(t).raised(t, d);
 /** Recessed (text fields, the selected option, a pressed button). */
 export const inset = (t: Theme, _d = 4): ViewStyle => recipe(t).inset(t);
 /** A rainbow bar: tap or drag along it to pick a hue. */
-export function HueBar({ value, onChange }: { value: number | null; onChange: (hue: number) => void }) {
+/** `colors`/`thumb` turn it into any other 0-359 slider (lightness, saturation). */
+export function HueBar({ value, onChange, colors, thumb, label = 'Any colour' }: { value: number | null; onChange: (hue: number) => void;
+  colors?: string[]; thumb?: (v: number) => string; label?: string }) {
   const t = useTheme();
   const [w, setW] = useState(1);
   const pick = (x: number) => onChange(Math.round(Math.max(0, Math.min(1, x / w)) * 359));
   return (
-    <View accessibilityRole="adjustable" accessibilityLabel="Any colour" accessibilityValue={{ text: value == null ? 'not set' : `hue ${value}` }}
+    <View accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: value == null ? 'not set' : `${Math.round(value / 3.59)}%` }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={e => onChange(((value ?? 0) + (e.nativeEvent.actionName === 'increment' ? 15 : 345)) % 360)}
       onLayout={e => setW(e.nativeEvent.layout.width || 1)}
       onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true}
       onResponderGrant={e => pick(e.nativeEvent.locationX)} onResponderMove={e => pick(e.nativeEvent.locationX)}
       style={{ height: 36, justifyContent: 'center' }}>
-      <LinearGradient colors={['hsl(0,70%,45%)', 'hsl(60,70%,45%)', 'hsl(120,70%,40%)', 'hsl(180,70%,40%)', 'hsl(240,70%,55%)', 'hsl(300,70%,50%)', 'hsl(359,70%,45%)']}
+      <LinearGradient colors={(colors ?? ['hsl(0,70%,45%)', 'hsl(60,70%,45%)', 'hsl(120,70%,40%)', 'hsl(180,70%,40%)', 'hsl(240,70%,55%)', 'hsl(300,70%,50%)', 'hsl(359,70%,45%)']) as [string, string, ...string[]]}
         start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} pointerEvents="none" style={{ height: 14, borderRadius: 7 }} />
       {value != null && (
         <View pointerEvents="none" style={{ position: 'absolute', left: (value / 359) * w - 14, width: 28, height: 28, borderRadius: 14, borderWidth: 3, borderColor: t.text,
-          backgroundColor: `hsl(${value}, 70%, 40%)` }} />
+          backgroundColor: thumb ? thumb(value) : `hsl(${value}, 70%, 40%)` }} />
       )}
     </View>
   );
@@ -371,6 +397,56 @@ export function DateField({ label, value, onChangeText, optional, style }: {
           </Pressable>
         ) : null}
       </View>
+    </View>
+  );
+}
+
+const PRESETS: [string, string][] = [['Obsidian', '#090709,#CAC8C7,#D12D23'], ['Midnight', '#0B1020,#C9D3E6,#5B8CFF'], ['Forest', '#0F1A14,#D8E3D0,#E3B341'],
+  ['Paper', '#F4F1EA,#1C1C1C,#1F5EFF'], ['Sand', '#EFE6D8,#2B2A28,#C2410C'], ['Mint', '#F2FBF7,#12332A,#0E9F6E']];
+const SLOTS = ['Base (60%)', 'Support (30%)', 'Accent (10%)'];
+/** Three-colour palette: a preset, or tap a swatch and set its colour, strength and lightness. Saves to the profile. */
+export function PaletteCard() {
+  const t = useTheme(), { palette } = useAppearance();
+  const [slot, setSlot] = useState(0);
+  const save = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const put = (p: string | null, wait = 0) => {
+    setAppearance({ palette: p }); clearTimeout(save.current);
+    save.current = setTimeout(() => api('PATCH', '/me/appearance', { palette: p }).catch(() => {}), wait);
+  };
+  const cols = (palette ?? PRESETS[0][1]).split(',');
+  const [h, sat, l] = hexHsl(cols[slot]);
+  const set = (hh: number, ss: number, ll: number) => { const c = [...cols]; c[slot] = hslHex(hh, ss, ll); put(c.join(','), 600); };
+  const sw = (c: string, size: number): ViewStyle => ({ width: size, height: size, borderRadius: Math.min(radius.sm, size / 2), backgroundColor: c, borderWidth: 1, borderColor: t.border });
+  return (
+    <View style={{ gap: 10 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <Text style={{ flex: 1, color: t.muted, fontSize: 12, fontWeight: '600' }}>Palette</Text>
+        {palette && <Button small kind="ghost" title="Off" onPress={() => put(null)} />}
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, padding: 4 }}>
+        {PRESETS.map(([name, p]) => (
+          <Pressable key={name} accessibilityRole="button" accessibilityLabel={`${name} palette`} accessibilityState={{ selected: palette === p }} onPress={() => put(p)}
+            style={{ padding: 8, gap: 6, borderRadius: radius.md, ...(palette === p ? inset(t) : raised(t, 3)) }}>
+            <View style={{ flexDirection: 'row', gap: 3 }}>{p.split(',').map((c, i) => <View key={i} style={sw(c, [22, 16, 10][i])} />)}</View>
+            <Text style={{ color: t.text, fontSize: 12, fontWeight: '600' }}>{name}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {cols.map((c, i) => (
+          <Pressable key={i} accessibilityRole="button" accessibilityLabel={`Edit ${SLOTS[i]}: ${c}`} accessibilityState={{ selected: slot === i }} onPress={() => setSlot(i)}
+            style={{ flex: [6, 3, 1.6][i], minHeight: 64, padding: 8, justifyContent: 'flex-end', borderRadius: radius.md, backgroundColor: c,
+              borderWidth: slot === i ? 3 : 1, borderColor: slot === i ? t.text : t.border }}>
+            <Text numberOfLines={1} style={{ color: lum(c) > 0.35 ? '#111' : '#FFF', fontSize: 11, fontWeight: '700' }}>{SLOTS[i].split(' ')[0]}</Text>
+            <Text style={{ color: lum(c) > 0.35 ? '#111' : '#FFF', fontSize: 11 }}>{c.toUpperCase()}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <HueBar label={`${SLOTS[slot]} colour`} value={h} onChange={v => set(v, Math.max(sat, 20), l)} thumb={v => hslHex(v, sat, l)} />
+      <HueBar label={`${SLOTS[slot]} strength`} value={Math.round(sat * 3.59)} onChange={v => set(h, Math.round(v / 3.59), l)}
+        colors={[hslHex(h, 0, l), hslHex(h, 100, l)]} thumb={v => hslHex(h, v / 3.59, l)} />
+      <HueBar label={`${SLOTS[slot]} lightness`} value={Math.round(l * 3.59)} onChange={v => set(h, sat, Math.round(v / 3.59))}
+        colors={['#000000', hslHex(h, sat, 50), '#FFFFFF']} thumb={v => hslHex(h, sat, v / 3.59)} />
     </View>
   );
 }

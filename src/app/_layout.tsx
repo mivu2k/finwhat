@@ -19,7 +19,7 @@ function Root() {
   useEffect(() => { if (user?.language) setLang(user.language); }, [user?.language]);
   // the saved choice from the profile wins over this device's last one
   useEffect(() => { if (user?.theme_mode || user?.accent) setAppearance({ ...(user.theme_mode && { mode: user.theme_mode }), ...(user.accent && { accent: user.accent }),
-    ...(user.ui_style && { style: user.ui_style }), bg: user.bg_hue ?? null }); }, [user?.theme_mode, user?.accent, user?.ui_style, user?.bg_hue]);
+    ...(user.ui_style && { style: user.ui_style }), bg: user.bg_hue ?? null, palette: user.palette ?? null }); }, [user?.theme_mode, user?.accent, user?.ui_style, user?.bg_hue, user?.palette]);
   // replay offline actions: on start, when the app returns to the foreground, and every 15s
   useEffect(() => {
     if (!user) return;

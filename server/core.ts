@@ -670,7 +670,7 @@ export const threadRoleOf = async (pool: Pool, uid: string, threadId: string) =>
 };
 
 export const userOut = (u: any) => ({ id: u.id, email: u.email, full_name: u.full_name, default_currency: u.default_currency, language: u.language,
-  theme_mode: u.theme_mode ?? 'system', accent: u.accent ?? 'teal', ui_style: u.ui_style ?? 'glass', bg_hue: u.bg_hue || null });
+  theme_mode: u.theme_mode ?? 'system', accent: u.accent ?? 'teal', ui_style: u.ui_style ?? 'glass', bg_hue: u.bg_hue || null, palette: u.palette || null });
 
 /** Report choices shared by the server export and the phone's offline reports. "all" leaves out drafts. */
 export const REPORTS: Record<string, { title: string; statuses: string[]; advances?: boolean }> = {
@@ -735,9 +735,10 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
     const accent = /^([a-z]{2,20}|h\d{1,3})$/.test(String(req.body?.accent ?? '')) ? String(req.body.accent) : null; // a named accent or a picked hue
     const style = /^[a-z]{2,20}$/.test(String(req.body?.ui_style ?? '')) ? String(req.body.ui_style) : null;
     const bg = req.body?.bg_hue === null ? '' : /^h\d{1,3}$/.test(String(req.body?.bg_hue ?? '')) ? String(req.body.bg_hue) : null; // '' = back to the style's own
-    if (!mode && !accent && !style && bg === null) fail(400, 'nothing to change');
-    await pool.query('UPDATE users SET theme_mode = COALESCE(?, theme_mode), accent = COALESCE(?, accent), ui_style = COALESCE(?, ui_style), bg_hue = COALESCE(?, bg_hue) WHERE id = ?',
-      [mode, accent, style, bg, req.uid]);
+    const pal = req.body?.palette === null ? '' : /^#[0-9a-f]{6},#[0-9a-f]{6},#[0-9a-f]{6}$/i.test(String(req.body?.palette ?? '')) ? String(req.body.palette) : null;
+    if (!mode && !accent && !style && bg === null && pal === null) fail(400, 'nothing to change');
+    await pool.query('UPDATE users SET theme_mode = COALESCE(?, theme_mode), accent = COALESCE(?, accent), ui_style = COALESCE(?, ui_style), bg_hue = COALESCE(?, bg_hue), palette = COALESCE(?, palette) WHERE id = ?',
+      [mode, accent, style, bg, pal, req.uid]);
   } },
   { m: 'GET', p: '/workspaces', h: async req => {
     const ws = await rows(pool, `SELECT w.id, w.name, m.role FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
