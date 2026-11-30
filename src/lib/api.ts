@@ -151,7 +151,7 @@ export async function flushOutbox() {
 }
 
 // ───── types ─────
-export type User = { id: string; email: string; full_name: string | null; default_currency: string; language: 'en' | 'ur'; theme_mode?: 'system' | 'light' | 'dark'; accent?: string };
+export type User = { id: string; email: string; full_name: string | null; default_currency: string; language: 'en' | 'ur'; theme_mode?: 'system' | 'light' | 'dark'; accent?: string; ui_style?: string; bg_hue?: string | null };
 export type Payment = { id: string; amount: number; method: string; reference: string | null; paid_on: string; recorded_by: string };
 export type Field = { value: string | number | null; confidence: number };
 export type Thread = {

@@ -33,7 +33,7 @@ const dark: typeof light = {
   container: '#161B22', containerHigh: '#1B2028', primaryContainer: '#3CC4B4', onPrimaryContainer: '#062421',
   navy: '#ECEDEE', onNavy: '#101214', hero: ['#14524C', '#14524C'], onHero: '#FFFFFF',
 };
-export type Theme = typeof light;
+export type Theme = typeof light & { style?: string };
 
 // ───── appearance: each person picks light / dark / follow the device, and an accent colour (kept on this device) ─────
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -51,15 +51,17 @@ export const hueAccent = (h: number) => ({ name: 'Custom',
   light: { primary: `hsl(${h}, 70%, 34%)`, primaryDark: `hsl(${h}, 72%, 24%)`, primarySoft: `hsl(${h}, 60%, 92%)`, primaryText: '#FFFFFF' },
   dark: { primary: `hsl(${h}, 65%, 62%)`, primaryDark: `hsl(${h}, 70%, 84%)`, primarySoft: `hsl(${h}, 40%, 18%)`, primaryText: `hsl(${h}, 60%, 9%)` } });
 export const accentSet = (id: string) => ACCENTS[id] ?? (/^h\d{1,3}$/.test(id) ? hueAccent(Number(id.slice(1)) % 360) : ACCENTS.teal);
-let prefs: { mode: ThemeMode; accent: string } = { mode: 'system', accent: 'teal' };
+let prefs: { mode: ThemeMode; accent: string; style: string; bg: string | null } = { mode: 'system', accent: 'teal', style: 'glass', bg: null };
 const prefListeners = new Set<() => void>();
 export const getAppearance = () => prefs;
 export function setAppearance(p: Partial<typeof prefs>) {
   prefs = { ...prefs, ...p };
+  applyRadius();
   AsyncStorage.setItem('expensechat.theme', JSON.stringify(prefs)).catch(() => {});
   prefListeners.forEach(f => f());
 }
-AsyncStorage.getItem('expensechat.theme').then(v => { if (v) { const p = JSON.parse(v); prefs = { mode: ['light', 'dark'].includes(p.mode) ? p.mode : 'system', accent: ACCENTS[p.accent] || /^h\d{1,3}$/.test(p.accent) ? p.accent : 'teal' }; prefListeners.forEach(f => f()); } }).catch(() => {});
+AsyncStorage.getItem('expensechat.theme').then(v => { if (v) { const p = JSON.parse(v); prefs = { mode: ['light', 'dark'].includes(p.mode) ? p.mode : 'system', accent: ACCENTS[p.accent] || /^h\d{1,3}$/.test(p.accent) ? p.accent : 'teal',
+  style: STYLES[p.style] ? p.style : 'glass', bg: /^h\d{1,3}$/.test(p.bg ?? '') ? p.bg : null }; applyRadius(); prefListeners.forEach(f => f()); } }).catch(() => {});
 export const useAppearance = () => useSyncExternalStore(cb => { prefListeners.add(cb); return () => prefListeners.delete(cb); }, getAppearance, getAppearance);
 /** true when the app is drawn dark, by choice or by following the device. */
 export function useIsDark() {
@@ -69,24 +71,83 @@ export function useIsDark() {
 }
 const themes = new Map<string, Theme>(); // one object per (mode, accent), so memoised children don't re-render for nothing
 export function useTheme(): Theme {
-  const isDark = useIsDark(), { accent } = useAppearance();
-  const k = `${isDark}-${accent}`;
+  const deviceDark = useIsDark(), { accent, style, bg } = useAppearance();
+  const st = STYLES[style] ?? STYLES.glass, isDark = st.forceDark || deviceDark;
+  const k = `${isDark}-${accent}-${style}-${bg}`;
   if (!themes.has(k)) {
     const a = accentSet(accent)[isDark ? 'dark' : 'light'], base = isDark ? dark : light;
-    themes.set(k, { ...base, ...a, bubbleMe: a.primarySoft, primaryContainer: a.primary, onPrimaryContainer: a.primaryText,
-      hero: [isDark ? a.primarySoft : a.primary, isDark ? a.primarySoft : a.primary] });
+    const t0 = { ...base, ...a, bubbleMe: a.primarySoft, primaryContainer: a.primary, onPrimaryContainer: a.primaryText,
+      hero: [isDark ? a.primarySoft : a.primary, isDark ? a.primarySoft : a.primary] as [string, string], style };
+    // a picked background wins over the style's own ground; set before the style too, so styles built on the ground (neumorphism) follow it
+    const pickedBg = bg ? (isDark ? `hsl(${Number(bg.slice(1))}, 28%, 8%)` : `hsl(${Number(bg.slice(1))}, 45%, 93%)`) : null;
+    if (pickedBg) t0.bg = t0.chatBg = pickedBg;
+    const t1 = { ...t0, ...st.tokens?.(t0, isDark) };
+    if (pickedBg) t1.bg = t1.chatBg = pickedBg;
+    themes.set(k, t1);
   }
   return themes.get(k)!;
 }
-export const radius = { sm: 10, md: 14, lg: 20, pill: 999 };
-// ───── glassmorphism: frosted, translucent panels over a soft coloured backdrop (Screen draws it).
-// The blur is real on the web (backdrop-filter); on phones the panels are translucent without blur.
+// ───── UI styles: one choice in Profile changes how every panel, chip and field is drawn ─────
+// Each style sets the panel recipe (raised = cards, buttons, chips; inset = fields, selected/pressed), corner radius,
+// whether the soft colour backdrop shows, and may adjust colours. Accent and background colour still apply on top.
+type Recipe = { name: string; radius: number; backdrop: boolean; forceDark?: boolean;
+  raised: (t: Theme, d: number) => ViewStyle; inset: (t: Theme) => ViewStyle; tokens?: (t: Theme, dark: boolean) => Partial<Theme> };
 const blur = { backdropFilter: 'blur(18px) saturate(160%)', WebkitBackdropFilter: 'blur(18px) saturate(160%)' } as unknown as ViewStyle;
-/** Glass panel (cards, buttons, chips). `d` is kept for call sites: a bigger value floats a little higher. */
-export const raised = (t: Theme, d = 6): ViewStyle => ({ backgroundColor: t.card, borderWidth: 1, borderColor: t.glassEdge, ...blur,
-  boxShadow: `0 ${d}px ${d * 4}px ${t.glassShadow}` } as ViewStyle);
-/** Recessed glass (text fields, the selected option, a pressed button): clearer and flat. */
-export const inset = (t: Theme, _d = 4): ViewStyle => ({ backgroundColor: t.surface, borderWidth: 1, borderColor: t.glassEdge, ...blur } as ViewStyle);
+const sh = (s: string) => ({ boxShadow: s } as ViewStyle);
+const solid = (t: Theme, dark: boolean) => ({ card: dark ? '#161B22' : '#FFFFFF', surface: dark ? '#0F141A' : '#F1F3F6' });
+export const STYLES: Record<string, Recipe> = {
+  minimal: { name: 'Minimalism', radius: 8, backdrop: false, tokens: solid,
+    raised: t => ({ backgroundColor: t.card, borderWidth: 1, borderColor: t.border }), inset: t => ({ backgroundColor: t.surface }) },
+  maximal: { name: 'Maximalism', radius: 22, backdrop: true, tokens: (t, d) => ({ card: d ? '#221B33' : '#FFFFFF', surface: t.primarySoft, border: t.primary }),
+    raised: (t, d) => ({ backgroundColor: t.card, borderWidth: 2, borderColor: t.primary, ...sh(`0 ${d}px 0 ${t.primary}, 0 ${d * 2}px ${d * 5}px ${t.glassShadow}`) }),
+    inset: t => ({ backgroundColor: t.primarySoft, borderWidth: 2, borderColor: t.primary }) },
+  glass: { name: 'Glassmorphism', radius: 20, backdrop: true,
+    raised: (t, d) => ({ backgroundColor: t.card, borderWidth: 1, borderColor: t.glassEdge, ...blur, ...sh(`0 ${d}px ${d * 4}px ${t.glassShadow}`) }),
+    inset: t => ({ backgroundColor: t.surface, borderWidth: 1, borderColor: t.glassEdge, ...blur }) },
+  neumorph: { name: 'Neumorphism', radius: 18, backdrop: false,
+    tokens: (t, d) => ({ card: t.bg, surface: t.bg, container: t.bg, glassShadow: d ? 'rgba(0,0,0,0.6)' : 'rgba(0,0,0,0.16)', glassEdge: d ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.9)' }),
+    raised: (t, d) => ({ backgroundColor: t.bg, ...sh(`${d}px ${d}px ${d * 2}px ${t.glassShadow}, -${d}px -${d}px ${d * 2}px ${t.glassEdge}`) }),
+    inset: t => ({ backgroundColor: t.bg, ...sh(`inset 3px 3px 6px ${t.glassShadow}, inset -3px -3px 6px ${t.glassEdge}`) }) },
+  clay: { name: 'Claymorphism', radius: 28, backdrop: true, tokens: (t, d) => ({ card: d ? '#2A2F3A' : '#FFFFFF', surface: t.primarySoft }),
+    raised: (t, d) => ({ backgroundColor: t.card, ...sh(`0 ${d * 2}px ${d * 4}px ${t.glassShadow}, inset -4px -4px 10px rgba(0,0,0,0.10), inset 4px 4px 10px rgba(255,255,255,0.55)`) }),
+    inset: t => ({ backgroundColor: t.surface, ...sh('inset 3px 3px 8px rgba(0,0,0,0.12), inset -3px -3px 8px rgba(255,255,255,0.5)') }) },
+  brutal: { name: 'Brutalism', radius: 0, backdrop: false, tokens: (t, d) => ({ ...solid(t, d), border: t.text, bg: d ? '#000000' : '#FFFFFF' }),
+    raised: t => ({ backgroundColor: t.card, borderWidth: 2, borderColor: t.text }), inset: t => ({ backgroundColor: t.surface, borderWidth: 2, borderColor: t.text }) },
+  neobrutal: { name: 'Neo-Brutalism', radius: 10, backdrop: false, tokens: (t, d) => ({ card: d ? '#1E1E1E' : '#FFFFFF', surface: t.primarySoft, bg: d ? '#121212' : '#FFF4D6', border: t.text }),
+    raised: (t, d) => ({ backgroundColor: t.card, borderWidth: 2.5, borderColor: t.text, ...sh(`${Math.min(d, 5)}px ${Math.min(d, 5)}px 0 ${t.text}`) }),
+    inset: t => ({ backgroundColor: t.surface, borderWidth: 2.5, borderColor: t.text }) },
+  skeuo: { name: 'Skeuomorphism', radius: 12, backdrop: false, tokens: (t, d) => ({ card: d ? '#2B2620' : '#FBF6EC', surface: d ? '#1F1B16' : '#EFE6D4', bg: d ? '#17140F' : '#E8DFCC', border: d ? '#4A4033' : '#C9B994' }),
+    raised: (t, d) => ({ backgroundColor: t.card, borderWidth: 1, borderColor: t.border, ...sh(`0 ${d / 2}px ${d}px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.7), inset 0 -2px 0 rgba(0,0,0,0.08)`) }),
+    inset: t => ({ backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, ...sh('inset 0 2px 4px rgba(0,0,0,0.25)') }) },
+  flat: { name: 'Flat Design', radius: 6, backdrop: false, tokens: (t, d) => ({ card: d ? '#1F2630' : '#FFFFFF', surface: d ? '#2A323D' : '#E6EAF0', bg: d ? '#141A21' : '#ECF0F4' }),
+    raised: t => ({ backgroundColor: t.card }), inset: t => ({ backgroundColor: t.surface }) },
+  material: { name: 'Material Design', radius: 12, backdrop: false, tokens: solid,
+    raised: (t, d) => ({ backgroundColor: t.card, ...sh(`0 1px ${d / 2 + 1}px rgba(0,0,0,0.20), 0 ${d / 3}px ${d}px rgba(0,0,0,0.12)`) }), inset: t => ({ backgroundColor: t.surface }) },
+  bento: { name: 'Bento UI', radius: 24, backdrop: false, tokens: (t, d) => ({ card: d ? '#1A1F27' : '#FFFFFF', surface: d ? '#232A34' : '#F0F2F5', bg: d ? '#0B0E12' : '#E9ECF0' }),
+    raised: t => ({ backgroundColor: t.card, borderWidth: 1, borderColor: t.border }), inset: t => ({ backgroundColor: t.surface }) },
+  y2k: { name: 'Y2K Design', radius: 22, backdrop: true, tokens: (t, d) => ({ card: d ? 'rgba(40,30,70,0.7)' : 'rgba(255,255,255,0.75)', surface: d ? 'rgba(80,60,140,0.35)' : 'rgba(220,230,255,0.7)', blobA: '#FF7AD9', blobB: '#7AF0FF', blobC: '#C9A7FF' }),
+    raised: (t, d) => ({ backgroundColor: t.card, borderWidth: 2, borderColor: 'rgba(170,200,255,0.9)', ...sh(`0 0 ${d * 2}px ${t.primary}, inset 0 1px 0 #FFFFFF`) }),
+    inset: t => ({ backgroundColor: t.surface, borderWidth: 2, borderColor: 'rgba(170,200,255,0.9)' }) },
+  retro: { name: 'Retro Design', radius: 6, backdrop: false, tokens: (t, d) => ({ card: d ? '#2E2418' : '#FFF8E7', surface: d ? '#3A2E1F' : '#F5E6C4', bg: d ? '#1E1710' : '#F3E3BF', border: d ? '#C08A4A' : '#7A4B1E', text: d ? '#F6E7C8' : '#3B2410' }),
+    raised: t => ({ backgroundColor: t.card, borderWidth: 2, borderColor: t.border, ...sh(`3px 3px 0 ${t.border}`) }),
+    inset: t => ({ backgroundColor: t.surface, borderWidth: 2, borderColor: t.border }) },
+  cyber: { name: 'Cyberpunk', radius: 2, backdrop: false, forceDark: true, tokens: t => ({ bg: '#07060D', chatBg: '#07060D', card: '#100E1C', surface: '#0B0A14', container: '#100E1C', border: t.primary, text: '#EAF7FF', muted: '#9FB3C8' }),
+    raised: (t, d) => ({ backgroundColor: t.card, borderWidth: 1, borderColor: t.primary, ...sh(`0 0 ${d * 2}px ${t.primary}`) }),
+    inset: t => ({ backgroundColor: t.surface, borderWidth: 1, borderColor: t.primary }) },
+  editorial: { name: 'Editorial', radius: 0, backdrop: false, tokens: (t, d) => ({ card: d ? '#111111' : '#FFFFFF', surface: d ? '#1A1A1A' : '#F4F4F2', bg: d ? '#0A0A0A' : '#FAFAF7', border: d ? '#333333' : '#1A1A1A' }),
+    raised: t => ({ backgroundColor: t.card, borderBottomWidth: 1, borderColor: t.border }), inset: t => ({ backgroundColor: t.surface, borderBottomWidth: 1, borderColor: t.border }) },
+};
+// ponytail: radius is a shared mutable object so the 40+ existing `radius.md` call sites follow the style without a rewrite
+export const radius = { sm: 10, md: 14, lg: 20, pill: 999 };
+function applyRadius() {
+  const r = (STYLES[prefs.style] ?? STYLES.glass).radius;
+  Object.assign(radius, { sm: Math.round(r * 0.5), md: Math.round(r * 0.7), lg: r, pill: r === 0 ? 0 : 999 });
+}
+const recipe = (t: Theme) => STYLES[t.style ?? 'glass'] ?? STYLES.glass;
+/** Panel (cards, buttons, chips) in the chosen style. `d` = how high it floats. */
+export const raised = (t: Theme, d = 6): ViewStyle => recipe(t).raised(t, d);
+/** Recessed (text fields, the selected option, a pressed button). */
+export const inset = (t: Theme, _d = 4): ViewStyle => recipe(t).inset(t);
 /** A rainbow bar: tap or drag along it to pick a hue. */
 export function HueBar({ value, onChange }: { value: number | null; onChange: (hue: number) => void }) {
   const t = useTheme();
@@ -333,7 +394,7 @@ export function Screen({ children, bg }: { children: ReactNode; bg?: string }) {
   const t = useTheme();
   return (
     <View style={{ flex: 1, backgroundColor: bg ?? t.bg, overflow: 'hidden' }}>
-      {!bg && <Backdrop />}
+      {!bg && recipe(t).backdrop && <Backdrop />}
       <View style={{ flex: 1, width: '100%', maxWidth: 960, alignSelf: 'center' }}>{children}</View>
     </View>
   );

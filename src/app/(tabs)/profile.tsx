@@ -7,7 +7,7 @@ import { MODE, api, errMsg } from '../../lib/api';
 import { dumpBackup, restoreBackup } from '../../lib/localBridge';
 import { useAuth } from '../../lib/auth';
 import { setLang, useT, type Lang } from '../../lib/i18n';
-import { HueBar, Alert, Avatar, Button, Card, Chips, Field, H, Screen, confirmAsync, setAppearance, useAppearance, useTheme, type ThemeMode } from '../../lib/ui';
+import { HueBar, STYLES, Alert, Avatar, Button, Card, Chips, Field, H, Screen, confirmAsync, setAppearance, useAppearance, useTheme, type ThemeMode } from '../../lib/ui';
 
 // where the named accents from before sit on the colour bar, so the ring shows for them too
 const PRESET_HUE: Record<string, number> = { teal: 174, blue: 221, violet: 255, green: 123, amber: 26, rose: 333 };
@@ -82,6 +82,16 @@ export default function Profile() {
             <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600' }}>Accent colour</Text>
             <HueBar value={/^h\d+$/.test(look.accent) ? Number(look.accent.slice(1)) : PRESET_HUE[look.accent] ?? null}
               onChange={h => { setAppearance({ accent: `h${h}` }); clearTimeout(hueSave.current); hueSave.current = setTimeout(() => api('PATCH', '/me/appearance', { accent: `h${h}` }).catch(() => {}), 600); }} />
+          </View>
+          <Chips label="Style" value={look.style} onChange={v => { if (!v) return; setAppearance({ style: v }); api('PATCH', '/me/appearance', { ui_style: v }).catch(() => {}); }}
+            options={Object.entries(STYLES).map(([id, x]) => ({ id, name: x.name }))} />
+          <View style={{ gap: 8 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Text style={{ flex: 1, color: t.muted, fontSize: 12, fontWeight: '600' }}>Background colour</Text>
+              {look.bg && <Button small kind="ghost" title="Style's own" onPress={() => { setAppearance({ bg: null }); api('PATCH', '/me/appearance', { bg_hue: null }).catch(() => {}); }} />}
+            </View>
+            <HueBar value={look.bg ? Number(look.bg.slice(1)) : null}
+              onChange={h => { setAppearance({ bg: `h${h}` }); clearTimeout(hueSave.current); hueSave.current = setTimeout(() => api('PATCH', '/me/appearance', { bg_hue: `h${h}` }).catch(() => {}), 600); }} />
           </View>
           <Text style={{ color: t.faint, fontSize: 12 }}>Saved with your profile, so it follows you to every device. Status colours stay the same so everyone reads them alike.</Text>
         </Card>
