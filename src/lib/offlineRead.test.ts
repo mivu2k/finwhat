@@ -28,3 +28,32 @@ test('offline receipt: OCRia text of a delivery slip (order no. not a price, OCR
   assert.equal(r.fields.payment_method.value, 'cash');
   assert.ok(r.line_items.every(i => (i.amount ?? 0) >= 100), JSON.stringify(r.line_items));
 });
+
+test('offline receipt: delivery slip with wrapped prices (real OCRia output)', () => {
+  const r = readReceipt(`--- Page 1 ---
+       fOodpanda
+        #6094
+    This is not a receipt
+Chucky's Chicken (DHA
+  28.11.2026 20:53
+   hpog-2648-ou13
+       Customer:
+    Usman Nauman
+                 CASH
+Cash On Delivery
+  Pick up time
+                21:19
+              3 Items
+
+    2 × Mac n                        Rs1
+  Fries                           980.00
+X Loaded                             Rs1
+          Tenders                 350.00
+         Box of 6
+    Subtotal      Rs3,330.00
+    VAT
+    Total        Rs3,330.00`, o);
+  assert.equal(r.fields.amount.value, 3330);
+  assert.equal(r.fields.vendor.value, "Chucky's Chicken (DHA)");
+  assert.deepEqual(r.line_items.map(i => [i.description, i.amount]), [['Mac n Fries', 1980], ['Loaded Tenders', 1350]]);
+});

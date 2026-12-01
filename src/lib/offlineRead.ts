@@ -8,7 +8,7 @@ const MONEY = /(?<![\w.])\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?(?![\w/:-])|(?<![\w.,])
 let cents = false; // set per receipt: when it prints prices with decimals, only those count as prices
 const lastMoney = (line: string) => { const m = [...line.replace(/(rs\.?|pkr|usd|aed|\$|€|£)\s*(?=\d)/gi, ' ').matchAll(MONEY)].filter(x => !cents || /\.\d\d$/.test(x[0])).at(-1); return m ? Number(m[0].replace(/,/g, '')) : null; };
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-const NOT_ITEM = /total|tax|gst|vat|cash|change|card|visa|master|balance|tender|paid|discount|service|round|invoice|receipt|bill no|tel|ph\b|phone|ntn|strn|date|time|qty|table|cashier|thank/i;
+const NOT_ITEM = /total|tax|gst|vat|cash|change|card|visa|master|balance|tender(ed)?\b|paid|discount|service|round|invoice|receipt|bill no|tel|ph\b|phone|ntn|strn|date|time|qty|table|cashier|thank/i;
 const f = (value: string | number | null, confidence: number) => ({ value, confidence: value == null ? 0 : confidence });
 const iso = (y: number, m: number, d: number) => (m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y < 100 ? 2000 + y : y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null);
 
@@ -28,7 +28,13 @@ const categoryOf = (text: string, cats: string[]) => cats.find(c => new RegExp(`
 
 /** Printed receipt text (one printed row per line) → fields and line items. */
 export function readReceipt(text: string, o: { categories: string[]; defaultCurrency: string; today: string }): Extraction {
-  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+  const raw = text.split('\n').map(l => l.trim()).filter(l => l && !/^-+\s*page \d+\s*-+$/i.test(l));
+  // narrow slips wrap a price: "2 × Mac n   Rs1," then "Fries   980.00" is one item, "2 × Mac n Fries" for Rs1,980.00
+  const lines: string[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const head = raw[i].match(/^(.*?)\s*(?:rs\.?|pkr)\s*(\d{1,3}),?$/i), tail = raw[i + 1]?.match(/^(.*?)\s*(\d{3}(?:\.\d\d)?)$/);
+    if (head && tail) { lines.push(`${head[1]} ${tail[1]}  ${head[2]},${tail[2]}`.trim()); i++; } else lines.push(raw[i]);
+  }
   cents = (text.match(/\d\.\d\d\b/g) ?? []).length >= 2;
   // the paid total: prefer "grand total / net payable / amount due", never "sub total"
   const totalLine = [/grand\s*total|net\s*(total|payable|amount)|amount\s*(due|payable)|total\s*(due|payable)/i, /\b[t7]?[o0]ta[l1]?\b/i] // OCR drops letters: "ota", "Tota1"
@@ -36,11 +42,13 @@ export function readReceipt(text: string, o: { categories: string[]; defaultCurr
   const amounts = lines.filter(l => !/\b(ph|tel|phone|ntn|no)\b/i.test(l)).map(lastMoney).filter((n): n is number => n != null && n < 1e8);
   const amount = (totalLine ? lastMoney(totalLine) : amounts.length ? Math.max(...amounts) : null) || null; // 0 is a misread, not a total
   const taxLine = lines.find(l => /\b(gst|vat|sales\s*tax|tax)\b/i.test(l) && lastMoney(l) != null);
-  const vendor = lines.slice(0, 4).find(l => /[a-z]{3}/i.test(l) && !NOT_ITEM.test(l) && !/^\W*\d/.test(l)) ?? null;
+  // the shop's name: the first plain line at the top, skipping delivery apps and "not a receipt" banners
+  const named = (l?: string) => !!l && /[a-z]{3}/i.test(l) && !NOT_ITEM.test(l) && !/^\W*\d/.test(l) && !/not a receipt|foodpanda|careem|bykea|uber|daraz/i.test(l);
+  const vendor = lines.slice(0, 6).find(l => named(l))?.replace(/\s*\([^)]*$/, m => (m.includes('(') ? `${m})` : m)) ?? null;
   const end = totalLine ? lines.indexOf(totalLine) : lines.length;
   const line_items = lines.slice(vendor ? lines.indexOf(vendor) + 1 : 0, end)
     .filter(l => !NOT_ITEM.test(l) && /[a-z]{2}/i.test(l) && lastMoney(l) != null)
-    .map(l => ({ description: l.replace(/[\d.,]+\s*$/, '').replace(/\s+\d+\s*[x@]\s*[\d.,]*\s*$/i, '').replace(/[\s:.-]+$/, '').trim(), amount: lastMoney(l) }))
+    .map(l => ({ description: l.replace(/^\s*(\d+\s*[x×]|[x×])\s*/i, '').replace(/[\d.,]+\s*$/, '').replace(/\s+\d+\s*[x@]\s*[\d.,]*\s*$/i, '').replace(/[\s:.-]+$/, '').trim(), amount: lastMoney(l) }))
     .filter(i => i.description.length > 1);
   return {
     fields: {
