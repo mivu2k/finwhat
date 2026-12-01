@@ -335,5 +335,6 @@ export const MIGRATIONS = [
     'ALTER TABLE users ADD COLUMN ui_style VARCHAR(20) NULL',
     'ALTER TABLE users ADD COLUMN bg_hue VARCHAR(8) NULL',
     'ALTER TABLE users ADD COLUMN palette VARCHAR(30) NULL',
+    'ALTER TABLE ai_settings ADD COLUMN extract_fallback VARCHAR(20) NULL',
     'ALTER TABLE channels ADD COLUMN item_routing JSON NULL',
 ];

@@ -634,6 +634,15 @@ test('Gemini reads PDFs and transcribes voice notes with one key', async () => {
     assert.ok((await ok(tok.head, 'GET', `/threads/${id}/messages`)).some((m: any) => /Transcript.*taxi 600/.test(m.body)));
     assert.ok(seen.some(x => x.mimes.includes('application/pdf')) && seen.some(x => x.mimes.includes('audio/webm')));
     assert.ok(seen.every(x => x.key === 'g-key' && /gemini-2\.5-flash:generateContent/.test(x.url)));
+    // switch to Built-in OCR keeping the key: a receipt the OCR can't read (handwriting, here an unreadable file) goes to Gemini
+    await ok(tok.head, 'PUT', `/workspaces/${w}/ai`, { extract: { provider: 'ocria' }, transcribe: { provider: 'none' } });
+    const n = seen.length;
+    assert.equal((await ok(tok.head, 'POST', `/threads/${id}/extract`)).fields.amount.value, 412);
+    assert.equal(seen.length, n + 1);
+    // a key typed while choosing Built-in OCR has no known owner: it never goes anywhere
+    await ok(tok.head, 'PUT', `/workspaces/${w}/ai`, { extract: { provider: 'ocria', key: 'other' }, transcribe: { provider: 'none' } });
+    await ok(tok.head, 'POST', `/threads/${id}/extract`).catch(() => {});
+    assert.equal(seen.length, n + 1);
   } finally { delete process.env.GEMINI_BASE_URL; delete process.env.GEMINI_RETRY_MS; delete process.env.AI_ALLOWED_HOSTS; fake.close(); }
 });
 

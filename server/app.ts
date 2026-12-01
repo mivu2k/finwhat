@@ -108,7 +108,7 @@ export function createApp(pool: Pool) {
   const aiConfig = async (workspaceId: string): Promise<AiConfig> => {
     const r = await one(pool, 'SELECT * FROM ai_settings WHERE workspace_id = ?', [workspaceId]);
     if (!r) return envAiConfig();
-    return { extract: { provider: r.extract_provider, url: r.extract_url, model: r.extract_model, key: unseal(r.extract_key) },
+    return { extract: { provider: r.extract_provider, url: r.extract_url, model: r.extract_model, key: unseal(r.extract_key), fallback: r.extract_fallback },
       transcribe: { provider: r.transcribe_provider, url: r.transcribe_url, model: r.transcribe_model, key: unseal(r.transcribe_key) } };
   };
   const threadWorkspace = async (threadId: string) => (await one(pool, 'SELECT c.workspace_id AS w FROM threads t JOIN channels c ON c.id = t.channel_id WHERE t.id = ?', [threadId])).w as string;
@@ -330,19 +330,25 @@ export function createApp(pool: Pool) {
   const mergeAi = async (wsId: string, body: any) => {
     // a kept key can only be one this workspace saved itself: the server's .env keys must never follow an address a
     // workspace admin typed (anyone can create a workspace, so that would hand the operator's key to any server)
-    const saved = await one(pool, 'SELECT extract_key, transcribe_key FROM ai_settings WHERE workspace_id = ?', [wsId]);
+    const saved = await one(pool, 'SELECT extract_provider, extract_model, extract_fallback, extract_key, transcribe_key FROM ai_settings WHERE workspace_id = ?', [wsId]);
     const old = { extract: { key: unseal(saved?.extract_key ?? null) }, transcribe: { key: unseal(saved?.transcribe_key ?? null) } };
     const ex = await cleanAi(body.extract, ['none', 'anthropic', 'openai', 'gemini', 'ocria']), tr = await cleanAi(body.transcribe, ['none', 'openai', 'builtin', 'gemini']);
-    return { extract: { ...ex, key: body.extract?.clear_key ? null : ex.key || old.extract.key || null }, transcribe: { ...tr, key: body.transcribe?.clear_key ? null : tr.key || old.transcribe.key || null } };
+    const exKey = body.extract?.clear_key ? null : ex.key || old.extract.key || null;
+    // Built-in OCR keeps the cloud AI the saved key belongs to (Gemini or Claude, fixed addresses) for receipts it can't read
+    const was = saved?.extract_provider === 'ocria' ? saved?.extract_fallback : saved?.extract_provider;
+    const fallback = ex.provider === 'ocria' && exKey && !ex.key && ['gemini', 'anthropic'].includes(was) ? was : null;
+    // Built-in OCR has no model of its own, so the column keeps the fallback's model
+    const model = fallback ? saved?.extract_model ?? null : ex.model;
+    return { extract: { ...ex, model, key: exKey, fallback }, transcribe: { ...tr, key: body.transcribe?.clear_key ? null : tr.key || old.transcribe.key || null } };
   };
   app.put('/workspaces/:id/ai', auth, json, r(async req => {
     const wsId = req.params.id as string;
     await requireAdmin(req.uid, wsId);
     const c = await mergeAi(wsId, req.body);
-    await pool.query(`INSERT INTO ai_settings (workspace_id, extract_provider, extract_url, extract_model, extract_key, transcribe_provider, transcribe_url, transcribe_model, transcribe_key) VALUES (?,?,?,?,?,?,?,?,?)
-      ON DUPLICATE KEY UPDATE extract_provider = VALUES(extract_provider), extract_url = VALUES(extract_url), extract_model = VALUES(extract_model), extract_key = VALUES(extract_key),
+    await pool.query(`INSERT INTO ai_settings (workspace_id, extract_provider, extract_url, extract_model, extract_key, transcribe_provider, transcribe_url, transcribe_model, transcribe_key, extract_fallback) VALUES (?,?,?,?,?,?,?,?,?,?)
+      ON DUPLICATE KEY UPDATE extract_fallback = VALUES(extract_fallback), extract_provider = VALUES(extract_provider), extract_url = VALUES(extract_url), extract_model = VALUES(extract_model), extract_key = VALUES(extract_key),
       transcribe_provider = VALUES(transcribe_provider), transcribe_url = VALUES(transcribe_url), transcribe_model = VALUES(transcribe_model), transcribe_key = VALUES(transcribe_key)`,
-      [wsId, c.extract.provider, c.extract.url, c.extract.model, c.extract.key && seal(c.extract.key), c.transcribe.provider, c.transcribe.url, c.transcribe.model, c.transcribe.key && seal(c.transcribe.key)]);
+      [wsId, c.extract.provider, c.extract.url, c.extract.model, c.extract.key && seal(c.extract.key), c.transcribe.provider, c.transcribe.url, c.transcribe.model, c.transcribe.key && seal(c.transcribe.key), c.extract.fallback]);
     return { ok: true };
   }));
   /** Only reasons we wrote ourselves, so a typed address can't be used to read another server's replies. */

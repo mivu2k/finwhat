@@ -8,7 +8,7 @@ const MONEY = /(?<![\w.])\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?(?![\w/:-])|(?<![\w.,])
 let cents = false; // set per receipt: when it prints prices with decimals, only those count as prices
 const lastMoney = (line: string) => { const m = [...line.replace(/(rs\.?|pkr|usd|aed|\$|€|£)\s*(?=\d)/gi, ' ').matchAll(MONEY)].filter(x => !cents || /\.\d\d$/.test(x[0])).at(-1); return m ? Number(m[0].replace(/,/g, '')) : null; };
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-const NOT_ITEM = /total|tax|gst|vat|cash|change|card|visa|master|balance|tender|paid|discount|service|round|invoice|receipt|bill no|tel|phone|ntn|strn|date|time|qty|table|cashier|thank/i;
+const NOT_ITEM = /total|tax|gst|vat|cash|change|card|visa|master|balance|tender|paid|discount|service|round|invoice|receipt|bill no|tel|ph\b|phone|ntn|strn|date|time|qty|table|cashier|thank/i;
 const f = (value: string | number | null, confidence: number) => ({ value, confidence: value == null ? 0 : confidence });
 const iso = (y: number, m: number, d: number) => (m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y < 100 ? 2000 + y : y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null);
 
@@ -33,8 +33,8 @@ export function readReceipt(text: string, o: { categories: string[]; defaultCurr
   // the paid total: prefer "grand total / net payable / amount due", never "sub total"
   const totalLine = [/grand\s*total|net\s*(total|payable|amount)|amount\s*(due|payable)|total\s*(due|payable)/i, /\b[t7]?[o0]ta[l1]?\b/i] // OCR drops letters: "ota", "Tota1"
     .map(re => lines.filter(l => re.test(l) && !/sub\s*-?\s*total/i.test(l) && lastMoney(l) != null).at(-1)).find(Boolean);
-  const amounts = lines.map(lastMoney).filter((n): n is number => n != null && n < 1e8);
-  const amount = totalLine ? lastMoney(totalLine) : amounts.length ? Math.max(...amounts) : null;
+  const amounts = lines.filter(l => !/\b(ph|tel|phone|ntn|no)\b/i.test(l)).map(lastMoney).filter((n): n is number => n != null && n < 1e8);
+  const amount = (totalLine ? lastMoney(totalLine) : amounts.length ? Math.max(...amounts) : null) || null; // 0 is a misread, not a total
   const taxLine = lines.find(l => /\b(gst|vat|sales\s*tax|tax)\b/i.test(l) && lastMoney(l) != null);
   const vendor = lines.slice(0, 4).find(l => /[a-z]{3}/i.test(l) && !NOT_ITEM.test(l) && !/^\W*\d/.test(l)) ?? null;
   const end = totalLine ? lines.indexOf(totalLine) : lines.length;

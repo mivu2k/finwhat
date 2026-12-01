@@ -24,10 +24,18 @@ export async function testExtract(cfg: AiConfig['extract']) {
 /** Receipt fields: 'ocria' reads the photos/PDFs here and fills the form by rules; any other provider is a cloud or local AI. */
 export async function extract(cfg: AiConfig['extract'], input: Parameters<typeof cloudExtract>[1]): Promise<Extraction> {
   if (cfg.provider !== 'ocria') return cloudExtract(cfg, input);
+  let weak: Extraction | null = null;
   for (const f of input.files) {
     const text = await ocrText(f.path).catch(() => '');
-    if (text.trim()) return readReceipt(text, input);
+    if (!text.trim()) continue;
+    const r = readReceipt(text, input);
+    if ((r.fields.amount.confidence ?? 0) >= 0.6 && Number(r.fields.amount.value) > 0) return r;
+    weak ??= r;
   }
+  // printed-text OCR can't read handwriting: when no clear total was found, ask the cloud AI whose key this workspace saved
+  const fb = (cfg as { fallback?: string | null }).fallback;
+  if (fb && cfg.key && input.files.length) return cloudExtract({ provider: fb, key: cfg.key, model: cfg.model }, input); // default address only, never a typed one
+  if (weak) return weak;
   if (input.texts.length) return readSpoken(input.texts.join('\n').replace(/^Submitter wrote: /gm, ''), input);
   throw new Error('the AI did not return usable data');
 }
