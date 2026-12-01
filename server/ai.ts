@@ -3,14 +3,40 @@
 import { readFileSync } from 'node:fs';
 import { BlockList, isIP } from 'node:net';
 import { lookup } from 'node:dns/promises';
-import { setAiIo, type AiConfig } from './aiCore.ts';
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join as pjoin } from 'node:path';
+import { extract as cloudExtract, testExtract as cloudTest, setAiIo, type AiConfig, type Extraction } from './aiCore.ts';
+import { readReceipt, readSpoken } from '../src/lib/offlineRead.ts';
 export * from './aiCore.ts';
+
+/** OCRia-nano-1 through LiteParse: on this server's CPU, no key, no network. Installed with `npx lit models pull ocria-nano`. */
+export const ocriaInstalled = () => existsSync(pjoin(process.env.LITEPARSE_MODEL_DIR ?? pjoin(homedir(), '.cache/liteparse/models'), 'ocria-nano'));
+let parser: Promise<{ parse: (p: string) => Promise<{ text: string }> }> | null = null;
+async function ocrText(path: string) {
+  parser ??= import('@llamaindex/liteparse').then(m => new m.LiteParse({ ocrBackend: 'ocria-nano', outputFormat: 'text' }) as never);
+  return (await (await parser).parse(path)).text;
+}
+export async function testExtract(cfg: AiConfig['extract']) {
+  if (cfg.provider !== 'ocria') return cloudTest(cfg);
+  if (!ocriaInstalled()) throw new Error('that model was not found'); // aiReason maps this to a fixed message
+}
+/** Receipt fields: 'ocria' reads the photos/PDFs here and fills the form by rules; any other provider is a cloud or local AI. */
+export async function extract(cfg: AiConfig['extract'], input: Parameters<typeof cloudExtract>[1]): Promise<Extraction> {
+  if (cfg.provider !== 'ocria') return cloudExtract(cfg, input);
+  for (const f of input.files) {
+    const text = await ocrText(f.path).catch(() => '');
+    if (text.trim()) return readReceipt(text, input);
+  }
+  if (input.texts.length) return readSpoken(input.texts.join('\n').replace(/^Submitter wrote: /gm, ''), input);
+  throw new Error('the AI did not return usable data');
+}
 
 /** Which AI to use. Comes from the workspace's AI settings, else from .env. provider: 'none' | 'anthropic' | 'openai' (any OpenAI-compatible server, local or cloud) | 'builtin' (transcription inside this server). */
 const G = process.env.GEMINI_API_KEY;
 export const envAiConfig = (): AiConfig => ({
   extract: process.env.ANTHROPIC_API_KEY ? { provider: 'anthropic', model: process.env.EXTRACT_MODEL, key: process.env.ANTHROPIC_API_KEY }
-    : G ? { provider: 'gemini', model: process.env.GEMINI_MODEL, key: G } : { provider: 'none' },
+    : G ? { provider: 'gemini', model: process.env.GEMINI_MODEL, key: G } : ocriaInstalled() ? { provider: 'ocria' } : { provider: 'none' },
   transcribe: process.env.TRANSCRIBE_PROVIDER === 'builtin' ? { provider: 'builtin' }
     : process.env.OPENAI_API_KEY ? { provider: 'openai', url: process.env.TRANSCRIBE_URL, model: process.env.TRANSCRIBE_MODEL, key: process.env.OPENAI_API_KEY }
     : G ? { provider: 'gemini', model: process.env.GEMINI_MODEL, key: G } : { provider: 'none' },

@@ -332,7 +332,7 @@ export function createApp(pool: Pool) {
     // workspace admin typed (anyone can create a workspace, so that would hand the operator's key to any server)
     const saved = await one(pool, 'SELECT extract_key, transcribe_key FROM ai_settings WHERE workspace_id = ?', [wsId]);
     const old = { extract: { key: unseal(saved?.extract_key ?? null) }, transcribe: { key: unseal(saved?.transcribe_key ?? null) } };
-    const ex = await cleanAi(body.extract, ['none', 'anthropic', 'openai', 'gemini']), tr = await cleanAi(body.transcribe, ['none', 'openai', 'builtin', 'gemini']);
+    const ex = await cleanAi(body.extract, ['none', 'anthropic', 'openai', 'gemini', 'ocria']), tr = await cleanAi(body.transcribe, ['none', 'openai', 'builtin', 'gemini']);
     return { extract: { ...ex, key: body.extract?.clear_key ? null : ex.key || old.extract.key || null }, transcribe: { ...tr, key: body.transcribe?.clear_key ? null : tr.key || old.transcribe.key || null } };
   };
   app.put('/workspaces/:id/ai', auth, json, r(async req => {

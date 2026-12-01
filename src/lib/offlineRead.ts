@@ -3,8 +3,10 @@
 import type { Extraction } from '../../server/aiCore.ts';
 import { parseQuickList } from './quickList.ts';
 
-const MONEY = /(?<![\d.])\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|(?<![\d.,])\d+(?:\.\d{1,2})?(?![\d/:-])/g;
-const lastMoney = (line: string) => { const m = [...line.matchAll(MONEY)].at(-1); return m ? Number(m[0].replace(/,/g, '')) : null; };
+// a number standing alone (not glued to letters like an order no. "H6094", not part of a date or time)
+const MONEY = /(?<![\w.])\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?(?![\w/:-])|(?<![\w.,])\d+(?:\.\d{1,2})?(?![\w/:.-])/g;
+let cents = false; // set per receipt: when it prints prices with decimals, only those count as prices
+const lastMoney = (line: string) => { const m = [...line.replace(/(rs\.?|pkr|usd|aed|\$|€|£)\s*(?=\d)/gi, ' ').matchAll(MONEY)].filter(x => !cents || /\.\d\d$/.test(x[0])).at(-1); return m ? Number(m[0].replace(/,/g, '')) : null; };
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const NOT_ITEM = /total|tax|gst|vat|cash|change|card|visa|master|balance|tender|paid|discount|service|round|invoice|receipt|bill no|tel|phone|ntn|strn|date|time|qty|table|cashier|thank/i;
 const f = (value: string | number | null, confidence: number) => ({ value, confidence: value == null ? 0 : confidence });
@@ -27,8 +29,9 @@ const categoryOf = (text: string, cats: string[]) => cats.find(c => new RegExp(`
 /** Printed receipt text (one printed row per line) → fields and line items. */
 export function readReceipt(text: string, o: { categories: string[]; defaultCurrency: string; today: string }): Extraction {
   const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+  cents = (text.match(/\d\.\d\d\b/g) ?? []).length >= 2;
   // the paid total: prefer "grand total / net payable / amount due", never "sub total"
-  const totalLine = [/grand\s*total|net\s*(total|payable|amount)|amount\s*(due|payable)|total\s*(due|payable)/i, /\btotal\b/i]
+  const totalLine = [/grand\s*total|net\s*(total|payable|amount)|amount\s*(due|payable)|total\s*(due|payable)/i, /\b[t7]?[o0]ta[l1]?\b/i] // OCR drops letters: "ota", "Tota1"
     .map(re => lines.filter(l => re.test(l) && !/sub\s*-?\s*total/i.test(l) && lastMoney(l) != null).at(-1)).find(Boolean);
   const amounts = lines.map(lastMoney).filter((n): n is number => n != null && n < 1e8);
   const amount = totalLine ? lastMoney(totalLine) : amounts.length ? Math.max(...amounts) : null;

@@ -7,6 +7,7 @@ import { Alert, Button, Card, Chips, Field, H, Screen, Skeleton, radius, useThem
 type Conf = { provider: string; url: string; model: string; key: string; has_key?: boolean; clear_key?: boolean };
 // choices fill in sensible values; everything stays editable
 const READ = [
+  { id: 'ocria', name: 'Built-in OCR (this server)', provider: 'ocria', url: '', model: '', hint: 'Free and private: OCRia-nano-1 reads receipt photos and PDFs on the server\'s CPU in about 2 seconds, then fills the form by rules. Check the filled values; cloud AIs understand messy receipts better.' },
   { id: 'none', name: 'Off', provider: 'none', url: '', model: '', hint: 'People fill in expenses by hand.' },
   { id: 'claude', name: 'Claude', provider: 'anthropic', url: '', model: 'claude-opus-5-5', hint: 'Cloud. Reads photos and PDFs. Needs an Anthropic API key. Receipts are sent to Anthropic.' },
   { id: 'openai', name: 'ChatGPT (OpenAI)', provider: 'openai', url: 'https://api.openai.com/v1', model: 'gpt-4o-mini', hint: 'Cloud. Needs an OpenAI API key (platform.openai.com). Reads photos; PDFs are not supported here. Receipts are sent to OpenAI.' },
@@ -38,7 +39,7 @@ function Section({ title, list, conf, choice, onChoose, onChange, keyPlaceholder
       <H>{title}</H>
       <Chips value={choice} onChange={v => v && onChoose(v)} options={list.map(x => ({ id: x.id, name: x.name }))} />
       <Text style={{ color: t.muted, fontSize: 13 }}>{opt.hint}</Text>
-      {conf.provider !== 'none' && conf.provider !== 'builtin' && <>
+      {conf.provider !== 'none' && conf.provider !== 'builtin' && conf.provider !== 'ocria' && <>
         {choice !== 'claude' && choice !== 'gemini' && <Field label="Server address" icon="server-outline" autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="http://192.168.0.10:11434/v1" value={conf.url} onChangeText={url => onChange({ ...conf, url })} />}
         <Field label="Model" icon="hardware-chip-outline" autoCapitalize="none" autoCorrect={false} placeholder="Model name" value={conf.model} onChangeText={model => onChange({ ...conf, model })} />
         <Field label="API key" icon="key-outline" autoCapitalize="none" autoCorrect={false} secureTextEntry
@@ -100,7 +101,7 @@ export default function AiSettings() {
           {onPhone ? 'This phone makes these calls directly, so it needs internet. An Ollama or LM Studio address must be your computer\'s network address, not localhost.'
             : <>The server makes these calls, so &quot;localhost&quot; means the computer running the API, not your phone.{fromEnv ? ' Currently using the server\'s default settings.' : ''}</>}
         </Text>
-        <Section title="Reading receipts and voice text" list={READ} conf={read} choice={readChoice} keyPlaceholder={readChoice === 'ollama' || readChoice === 'lmstudio' ? 'Usually not needed' : 'Paste your key'}
+        <Section title="Reading receipts and voice text" list={onPhone ? READ.filter(x => x.id !== 'ocria') : READ} conf={read} choice={readChoice} keyPlaceholder={readChoice === 'ollama' || readChoice === 'lmstudio' ? 'Usually not needed' : 'Paste your key'}
           onChoose={c => { setReadChoice(c); setRead(pick(READ, read, c)); setTest(null); setSaved(false); }} onChange={c => { setRead(c); setTest(null); setSaved(false); }} />
         {read.provider !== 'none' && <Button kind="ghost" icon="flash-outline" title="Test connection" busy={busy} onPress={runTest} />}
         {test && (

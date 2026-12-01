@@ -19,3 +19,12 @@ test('offline voice: items, sum, yesterday', () => {
   assert.equal(r.fields.expense_date.value, '2026-11-28');
   assert.deepEqual(r.line_items, [{ description: 'Lunch', amount: 400 }, { description: 'Taxi', amount: 600 }]);
 });
+
+test('offline receipt: OCRia text of a delivery slip (order no. not a price, OCR-mangled "Total")', () => {
+  const r = readReceipt(['foodpanda', 'H6094', 'This is not a receipt', "Chucky's Chicken (DHA", '28.11.2026 20:53', 'hp0g-2648-ou13', 'Customer:', 'CASH',
+    '3 Items', '2 × Mac n        Rs1', 'Fries        980.00', 'Loaded      Rs1', 'Tenders                 350.00', 'Subtotal                  Rs3,330.00', 'VAT', 'ota      Rs3,330.00'].join('\n'), o);
+  assert.equal(r.fields.amount.value, 3330);
+  assert.equal(r.fields.expense_date.value, '2026-11-28');
+  assert.equal(r.fields.payment_method.value, 'cash');
+  assert.ok(r.line_items.every(i => (i.amount ?? 0) >= 100), JSON.stringify(r.line_items));
+});
