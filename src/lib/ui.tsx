@@ -122,9 +122,6 @@ const solid = (t: Theme, dark: boolean) => ({ card: dark ? '#161B22' : '#FFFFFF'
 export const STYLES: Record<string, Recipe> = {
   minimal: { name: 'Minimalism', radius: 8, backdrop: false, tokens: solid,
     raised: t => ({ backgroundColor: t.card, borderWidth: 1, borderColor: t.border }), inset: t => ({ backgroundColor: t.surface }) },
-  maximal: { name: 'Maximalism', radius: 22, backdrop: true, tokens: (t, d) => ({ card: d ? '#221B33' : '#FFFFFF', surface: t.primarySoft, border: t.primary }),
-    raised: (t, d) => ({ backgroundColor: t.card, borderWidth: 2, borderColor: t.primary, ...sh(`0 ${d}px 0 ${t.primary}, 0 ${d * 2}px ${d * 5}px ${t.glassShadow}`) }),
-    inset: t => ({ backgroundColor: t.primarySoft, borderWidth: 2, borderColor: t.primary }) },
   glass: { name: 'Glassmorphism', radius: 20, backdrop: true,
     raised: (t, d) => ({ backgroundColor: t.card, borderWidth: 1, borderColor: t.glassEdge, ...blur, ...sh(`0 ${d}px ${d * 4}px ${t.glassShadow}`) }),
     inset: t => ({ backgroundColor: t.surface, borderWidth: 1, borderColor: t.glassEdge, ...blur }) },
@@ -132,14 +129,6 @@ export const STYLES: Record<string, Recipe> = {
     tokens: (t, d) => ({ card: t.bg, surface: t.bg, container: t.bg, glassShadow: d ? 'rgba(0,0,0,0.6)' : 'rgba(0,0,0,0.16)', glassEdge: d ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.9)' }),
     raised: (t, d) => ({ backgroundColor: t.bg, ...sh(`${d}px ${d}px ${d * 2}px ${t.glassShadow}, -${d}px -${d}px ${d * 2}px ${t.glassEdge}`) }),
     inset: t => ({ backgroundColor: t.bg, ...sh(`inset 3px 3px 6px ${t.glassShadow}, inset -3px -3px 6px ${t.glassEdge}`) }) },
-  clay: { name: 'Claymorphism', radius: 28, backdrop: true, tokens: (t, d) => ({ card: d ? '#2A2F3A' : '#FFFFFF', surface: t.primarySoft }),
-    raised: (t, d) => ({ backgroundColor: t.card, ...sh(`0 ${d * 2}px ${d * 4}px ${t.glassShadow}, inset -4px -4px 10px rgba(0,0,0,0.10), inset 4px 4px 10px rgba(255,255,255,0.55)`) }),
-    inset: t => ({ backgroundColor: t.surface, ...sh('inset 3px 3px 8px rgba(0,0,0,0.12), inset -3px -3px 8px rgba(255,255,255,0.5)') }) },
-  brutal: { name: 'Brutalism', radius: 0, backdrop: false, tokens: (t, d) => ({ ...solid(t, d), border: t.text, bg: d ? '#000000' : '#FFFFFF' }),
-    raised: t => ({ backgroundColor: t.card, borderWidth: 2, borderColor: t.text }), inset: t => ({ backgroundColor: t.surface, borderWidth: 2, borderColor: t.text }) },
-  neobrutal: { name: 'Neo-Brutalism', radius: 10, backdrop: false, tokens: (t, d) => ({ card: d ? '#1E1E1E' : '#FFFFFF', surface: t.primarySoft, bg: d ? '#121212' : '#FFF4D6', border: t.text }),
-    raised: (t, d) => ({ backgroundColor: t.card, borderWidth: 2.5, borderColor: t.text, ...sh(`${Math.min(d, 5)}px ${Math.min(d, 5)}px 0 ${t.text}`) }),
-    inset: t => ({ backgroundColor: t.surface, borderWidth: 2.5, borderColor: t.text }) },
   skeuo: { name: 'Skeuomorphism', radius: 12, backdrop: false, tokens: (t, d) => ({ card: d ? '#2B2620' : '#FBF6EC', surface: d ? '#1F1B16' : '#EFE6D4', bg: d ? '#17140F' : '#E8DFCC', border: d ? '#4A4033' : '#C9B994' }),
     raised: (t, d) => ({ backgroundColor: t.card, borderWidth: 1, borderColor: t.border, ...sh(`0 ${d / 2}px ${d}px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.7), inset 0 -2px 0 rgba(0,0,0,0.08)`) }),
     inset: t => ({ backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, ...sh('inset 0 2px 4px rgba(0,0,0,0.25)') }) },
@@ -149,17 +138,6 @@ export const STYLES: Record<string, Recipe> = {
     raised: (t, d) => ({ backgroundColor: t.card, ...sh(`0 1px ${d / 2 + 1}px rgba(0,0,0,0.20), 0 ${d / 3}px ${d}px rgba(0,0,0,0.12)`) }), inset: t => ({ backgroundColor: t.surface }) },
   bento: { name: 'Bento UI', radius: 24, backdrop: false, tokens: (t, d) => ({ card: d ? '#1A1F27' : '#FFFFFF', surface: d ? '#232A34' : '#F0F2F5', bg: d ? '#0B0E12' : '#E9ECF0' }),
     raised: t => ({ backgroundColor: t.card, borderWidth: 1, borderColor: t.border }), inset: t => ({ backgroundColor: t.surface }) },
-  y2k: { name: 'Y2K Design', radius: 22, backdrop: true, tokens: (t, d) => ({ card: d ? 'rgba(40,30,70,0.7)' : 'rgba(255,255,255,0.75)', surface: d ? 'rgba(80,60,140,0.35)' : 'rgba(220,230,255,0.7)', blobA: '#FF7AD9', blobB: '#7AF0FF', blobC: '#C9A7FF' }),
-    raised: (t, d) => ({ backgroundColor: t.card, borderWidth: 2, borderColor: 'rgba(170,200,255,0.9)', ...sh(`0 0 ${d * 2}px ${t.primary}, inset 0 1px 0 #FFFFFF`) }),
-    inset: t => ({ backgroundColor: t.surface, borderWidth: 2, borderColor: 'rgba(170,200,255,0.9)' }) },
-  retro: { name: 'Retro Design', radius: 6, backdrop: false, tokens: (t, d) => ({ card: d ? '#2E2418' : '#FFF8E7', surface: d ? '#3A2E1F' : '#F5E6C4', bg: d ? '#1E1710' : '#F3E3BF', border: d ? '#C08A4A' : '#7A4B1E', text: d ? '#F6E7C8' : '#3B2410' }),
-    raised: t => ({ backgroundColor: t.card, borderWidth: 2, borderColor: t.border, ...sh(`3px 3px 0 ${t.border}`) }),
-    inset: t => ({ backgroundColor: t.surface, borderWidth: 2, borderColor: t.border }) },
-  cyber: { name: 'Cyberpunk', radius: 2, backdrop: false, forceDark: true, tokens: t => ({ bg: '#07060D', chatBg: '#07060D', card: '#100E1C', surface: '#0B0A14', container: '#100E1C', border: t.primary, text: '#EAF7FF', muted: '#9FB3C8' }),
-    raised: (t, d) => ({ backgroundColor: t.card, borderWidth: 1, borderColor: t.primary, ...sh(`0 0 ${d * 2}px ${t.primary}`) }),
-    inset: t => ({ backgroundColor: t.surface, borderWidth: 1, borderColor: t.primary }) },
-  editorial: { name: 'Editorial', radius: 0, backdrop: false, tokens: (t, d) => ({ card: d ? '#111111' : '#FFFFFF', surface: d ? '#1A1A1A' : '#F4F4F2', bg: d ? '#0A0A0A' : '#FAFAF7', border: d ? '#333333' : '#1A1A1A' }),
-    raised: t => ({ backgroundColor: t.card, borderBottomWidth: 1, borderColor: t.border }), inset: t => ({ backgroundColor: t.surface, borderBottomWidth: 1, borderColor: t.border }) },
 };
 // ponytail: radius is a shared mutable object so the 40+ existing `radius.md` call sites follow the style without a rewrite
 export const radius = { sm: 10, md: 14, lg: 20, pill: 999 };
@@ -403,50 +381,111 @@ export function DateField({ label, value, onChangeText, optional, style }: {
 
 const PRESETS: [string, string][] = [['Obsidian', '#090709,#CAC8C7,#D12D23'], ['Midnight', '#0B1020,#C9D3E6,#5B8CFF'], ['Forest', '#0F1A14,#D8E3D0,#E3B341'],
   ['Paper', '#F4F1EA,#1C1C1C,#1F5EFF'], ['Sand', '#EFE6D8,#2B2A28,#C2410C'], ['Mint', '#F2FBF7,#12332A,#0E9F6E']];
-const SLOTS = ['Base (60%)', 'Support (30%)', 'Accent (10%)'];
-/** Three-colour palette: a preset, or tap a swatch and set its colour, strength and lightness. Saves to the profile. */
-export function PaletteCard() {
-  const t = useTheme(), { palette } = useAppearance();
+const SLOTS = ['Base', 'Support', 'Accent'];
+const SLOT_HINT = ['Background, 60%', 'Text and cards, 30%', 'Buttons and links, 10%'];
+/** Profile → Appearance: theme, style (drawn previews) and colours (default or a 3-colour palette). Every change saves to the profile. */
+export function AppearanceCard() {
+  const t = useTheme(), look = useAppearance(), dk = useIsDark();
   const [slot, setSlot] = useState(0);
-  const save = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const put = (p: string | null, wait = 0) => {
-    setAppearance({ palette: p }); clearTimeout(save.current);
-    save.current = setTimeout(() => api('PATCH', '/me/appearance', { palette: p }).catch(() => {}), wait);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const save = (local: Partial<typeof prefs>, body: object, wait = 0) => {
+    setAppearance(local); clearTimeout(timer.current);
+    timer.current = setTimeout(() => api('PATCH', '/me/appearance', body).catch(() => {}), wait);
   };
-  const cols = (palette ?? PRESETS[0][1]).split(',');
+  const label = (x: string) => <Text style={{ color: t.muted, fontSize: 13, fontWeight: '700' }}>{x}</Text>;
+  const pal = look.palette, cols = (pal ?? PRESETS[0][1]).split(',');
   const [h, sat, l] = hexHsl(cols[slot]);
-  const set = (hh: number, ss: number, ll: number) => { const c = [...cols]; c[slot] = hslHex(hh, ss, ll); put(c.join(','), 600); };
-  const sw = (c: string, size: number): ViewStyle => ({ width: size, height: size, borderRadius: Math.min(radius.sm, size / 2), backgroundColor: c, borderWidth: 1, borderColor: t.border });
+  const setCol = (hh: number, ss: number, ll: number) => { const c = [...cols]; c[slot] = hslHex(hh, ss, ll); const p = c.join(','); save({ palette: p }, { palette: p }, 600); };
+  const modes: [ThemeMode, string, IconName][] = [['system', 'Auto', 'phone-portrait-outline'], ['light', 'Light', 'sunny-outline'], ['dark', 'Dark', 'moon-outline']];
   return (
-    <View style={{ gap: 10 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Text style={{ flex: 1, color: t.muted, fontSize: 12, fontWeight: '600' }}>Palette</Text>
-        {palette && <Button small kind="ghost" title="Off" onPress={() => put(null)} />}
+    <View style={{ gap: 22 }}>
+      <View style={{ gap: 8 }}>
+        {label('Theme')}
+        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', padding: 4, borderRadius: radius.md, ...inset(t), opacity: pal ? 0.5 : 1 }}>
+          {modes.map(([id, name, icon]) => {
+            const on = look.mode === id;
+            return (
+              <Pressable key={id} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: !!pal }} disabled={!!pal}
+                onPress={() => save({ mode: id }, { theme_mode: id })}
+                style={{ flex: 1, minHeight: 40, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, ...(on ? raised(t, 2) : {}) }}>
+                <Ionicons name={icon} size={15} color={on ? t.primary : t.muted} />
+                <Text style={{ color: on ? t.text : t.muted, fontWeight: on ? '700' : '500', fontSize: 14 }}>{name}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        {pal && <Text style={{ color: t.faint, fontSize: 12 }}>The palette decides light or dark. Pick Default colours to choose here.</Text>}
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, padding: 4 }}>
-        {PRESETS.map(([name, p]) => (
-          <Pressable key={name} accessibilityRole="button" accessibilityLabel={`${name} palette`} accessibilityState={{ selected: palette === p }} onPress={() => put(p)}
-            style={{ padding: 8, gap: 6, borderRadius: radius.md, ...(palette === p ? inset(t) : raised(t, 3)) }}>
-            <View style={{ flexDirection: 'row', gap: 3 }}>{p.split(',').map((c, i) => <View key={i} style={sw(c, [22, 16, 10][i])} />)}</View>
-            <Text style={{ color: t.text, fontSize: 12, fontWeight: '600' }}>{name}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        {cols.map((c, i) => (
-          <Pressable key={i} accessibilityRole="button" accessibilityLabel={`Edit ${SLOTS[i]}: ${c}`} accessibilityState={{ selected: slot === i }} onPress={() => setSlot(i)}
-            style={{ flex: [6, 3, 1.6][i], minHeight: 64, padding: 8, justifyContent: 'flex-end', borderRadius: radius.md, backgroundColor: c,
-              borderWidth: slot === i ? 3 : 1, borderColor: slot === i ? t.text : t.border }}>
-            <Text numberOfLines={1} style={{ color: lum(c) > 0.35 ? '#111' : '#FFF', fontSize: 11, fontWeight: '700' }}>{SLOTS[i].split(' ')[0]}</Text>
-            <Text style={{ color: lum(c) > 0.35 ? '#111' : '#FFF', fontSize: 11 }}>{c.toUpperCase()}</Text>
-          </Pressable>
-        ))}
+
+      <View style={{ gap: 8 }}>
+        {label('Style')}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          {Object.entries(STYLES).map(([id, st]) => {
+            const on = look.style === id, pt = { ...t, ...st.tokens?.(t, dk), style: id } as Theme; // preview drawn in that style
+            return (
+              <Pressable key={id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={st.name}
+                onPress={() => save({ style: id }, { ui_style: id })} style={{ width: 96, gap: 6, alignItems: 'center' }}>
+                <View style={{ width: 96, height: 72, borderRadius: 12, padding: 10, justifyContent: 'center', gap: 6, backgroundColor: pt.bg,
+                  borderWidth: 2, borderColor: on ? t.primary : 'transparent' }}>
+                  <View style={{ height: 22, borderRadius: Math.min(st.radius, 11), ...st.raised(pt, 3) }} />
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    <View style={{ flex: 1, height: 14, borderRadius: Math.min(st.radius, 7), ...st.inset(pt) }} />
+                    <View style={{ width: 22, height: 14, borderRadius: Math.min(st.radius, 7), backgroundColor: t.primary }} />
+                  </View>
+                </View>
+                <Text numberOfLines={1} style={{ color: on ? t.text : t.muted, fontSize: 12, fontWeight: on ? '700' : '500' }}>{st.name.replace(' Design', '').replace('morphism', 'morph')}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
-      <HueBar label={`${SLOTS[slot]} colour`} value={h} onChange={v => set(v, Math.max(sat, 20), l)} thumb={v => hslHex(v, sat, l)} />
-      <HueBar label={`${SLOTS[slot]} strength`} value={Math.round(sat * 3.59)} onChange={v => set(h, Math.round(v / 3.59), l)}
-        colors={[hslHex(h, 0, l), hslHex(h, 100, l)]} thumb={v => hslHex(h, v / 3.59, l)} />
-      <HueBar label={`${SLOTS[slot]} lightness`} value={Math.round(l * 3.59)} onChange={v => set(h, sat, Math.round(v / 3.59))}
-        colors={['#000000', hslHex(h, sat, 50), '#FFFFFF']} thumb={v => hslHex(h, sat, v / 3.59)} />
+
+      <View style={{ gap: 10 }}>
+        {label('Colours')}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {[['Default', null] as [string, string | null], ...PRESETS].map(([name, p]) => {
+            const on = pal === p;
+            return (
+              <Pressable key={name} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${name} colours`}
+                onPress={() => save({ palette: p, ...(p ? {} : { bg: null }) }, { palette: p, ...(p ? {} : { bg_hue: null }) })}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, paddingHorizontal: 10, borderRadius: radius.pill,
+                  borderWidth: 2, borderColor: on ? t.primary : 'transparent', ...(on ? inset(t) : raised(t, 2)) }}>
+                <View style={{ flexDirection: 'row' }}>
+                  {(p ? p.split(',') : [light.bg, dark.bg, t.primary]).map((c, i) => (
+                    <View key={i} style={{ width: 16, height: 16, borderRadius: 8, marginLeft: i ? -5 : 0, backgroundColor: c, borderWidth: 1.5, borderColor: t.border }} />
+                  ))}
+                </View>
+                <Text style={{ color: t.text, fontSize: 13, fontWeight: on ? '700' : '500' }}>{name}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        {pal && <>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+            {cols.map((c, i) => {
+              const fg = lum(c) > 0.35 ? '#111111' : '#FFFFFF';
+              return (
+                <Pressable key={i} accessibilityRole="tab" accessibilityState={{ selected: slot === i }} accessibilityLabel={`Edit ${SLOTS[i]}, ${SLOT_HINT[i]}: ${c}`} onPress={() => setSlot(i)}
+                  style={{ flex: [3, 2, 1.4][i], minHeight: 76, padding: 10, justifyContent: 'space-between', borderRadius: radius.md, backgroundColor: c,
+                    borderWidth: slot === i ? 3 : 1, borderColor: slot === i ? t.text : t.border }}>
+                  <Text numberOfLines={1} style={{ color: fg, fontSize: 13, fontWeight: '800' }}>{SLOTS[i]}</Text>
+                  <Text numberOfLines={1} style={{ color: fg, fontSize: 11, opacity: 0.85 }}>{c.toUpperCase()}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={{ color: t.faint, fontSize: 12 }}>{SLOTS[slot]}: {SLOT_HINT[slot].toLowerCase()}</Text>
+          {([['Colour', h, (v: number) => setCol(v, Math.max(sat, 20), l), undefined, (v: number) => hslHex(v, sat, l)],
+            ['Strength', Math.round(sat * 3.59), (v: number) => setCol(h, Math.round(v / 3.59), l), [hslHex(h, 0, l), hslHex(h, 100, l)], (v: number) => hslHex(h, v / 3.59, l)],
+            ['Lightness', Math.round(l * 3.59), (v: number) => setCol(h, sat, Math.round(v / 3.59)), ['#000000', hslHex(h, sat, 50), '#FFFFFF'], (v: number) => hslHex(h, sat, v / 3.59)],
+          ] as const).map(([name, v, on, colors, thumb]) => (
+            <View key={name} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Text style={{ width: 72, color: t.muted, fontSize: 13 }}>{name}</Text>
+              <View style={{ flex: 1 }}><HueBar label={`${SLOTS[slot]} ${name.toLowerCase()}`} value={v} onChange={on} colors={colors as string[] | undefined} thumb={thumb} /></View>
+            </View>
+          ))}
+        </>}
+      </View>
     </View>
   );
 }
