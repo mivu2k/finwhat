@@ -1,12 +1,12 @@
 import { AccessibilityInfo, ActivityIndicator, Animated, Easing, LayoutAnimation, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, useColorScheme,
   type PressableProps, type PressableStateCallbackType, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
-import { createElement, useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
+import { createElement, useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { BlurTargetView, BlurView } from 'expo-blur';
+import { BlurView } from 'expo-blur';
 import { api, onOutboxChange } from './api';
 import { useT } from './i18n';
 import type { Status } from './workflow';
@@ -114,7 +114,7 @@ function paletteTokens(p: string): Partial<Theme> {
     primary: acc, primaryText: onAcc, primaryContainer: acc, onPrimaryContainer: onAcc, primarySoft: mix(base, acc, 0.18), bubbleMe: mix(base, acc, 0.18),
     primaryDark: dk ? mix(acc, '#FFFFFF', 0.45) : mix(acc, '#000000', 0.3), hero: [acc, acc], glassEdge: mix(base, sup, 0.3),
     // background washes are tinted from the base, so a dark palette never gets a bright wash behind its light text
-    blobA: mix(base, acc, dk ? 0.5 : 0.4), blobB: mix(base, sup, dk ? 0.18 : 0.25), blobC: mix(base, acc, dk ? 0.3 : 0.25) };
+    blobA: mix(base, acc, dk ? 0.5 : 0.6), blobB: mix(base, sup, dk ? 0.18 : 0.3), blobC: mix(base, acc, dk ? 0.3 : 0.4) };
 }
 const prefListeners = new Set<() => void>();
 export const getAppearance = () => prefs;
@@ -133,6 +133,7 @@ export const useAppearance = () => useSyncExternalStore(cb => { prefListeners.ad
 export function useIsDark() {
   const device = useColorScheme();
   const p = useAppearance();
+  if (p.palette) return lum(p.palette.slice(0, 7)) < 0.2; // a palette decides light or dark by its base colour
   return p.mode === 'system' ? device === 'dark' : p.mode === 'dark';
 }
 const themes = new Map<string, Theme>(); // one object per (mode, accent), so memoised children don't re-render for nothing
@@ -550,10 +551,12 @@ export function AppearanceCard() {
  * Web: CSS blur on each field. Phones: the fields sit in a BlurTargetView and one BlurView over them melts them into a smooth wash. */
 function Backdrop() {
   const t = useTheme(), dk = useIsDark();
-  const target = useRef<ComponentRef<typeof View>>(null);
   const web = Platform.OS === 'web';
-  const blob = (c: string, pos: ViewStyle, size: number): ViewStyle => ({ position: 'absolute', width: size, height: size, borderRadius: size / 2, backgroundColor: c,
-    opacity: web ? (dk ? 0.4 : 0.6) : (dk ? 0.45 : 0.5), ...(web ? ({ filter: 'blur(70px)' } as object) : {}), ...pos });
+  // web: a solid disc softened by CSS blur. Phones: a native radial gradient, soft by itself (no blur layer needed,
+  // which some Android phones can't run and then showed hard solid circles)
+  const blob = (c: string, pos: ViewStyle, size: number): ViewStyle => ({ position: 'absolute', width: size, height: size, borderRadius: size / 2, ...pos,
+    ...(web ? { backgroundColor: c, opacity: dk ? 0.4 : 0.6, filter: 'blur(70px)' } as object
+      : { experimental_backgroundImage: `radial-gradient(circle, ${c} 0%, ${c}AA 30%, ${c}00 70%)`, opacity: dk ? 0.7 : 0.75 } as object) });
   const fill = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as const;
   // liquid: each field drifts and breathes on its own slow loop, so the glass over it is never quite still
   const [drift] = useState(() => [0, 1, 2].map(() => new Animated.Value(0)));
@@ -577,10 +580,7 @@ function Backdrop() {
   </>;
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={fill}>
-      {web ? blobs : <>
-        <BlurTargetView ref={target} style={[fill, { backgroundColor: t.bg }]}>{blobs}</BlurTargetView>
-        <BlurView blurTarget={target} intensity={100} blurReductionFactor={1} tint={dk ? 'dark' : 'light'} blurMethod="dimezisBlurViewSdk31Plus" style={fill} />
-      </>}
+      {blobs}
       {/* fades the colour out under the header, so the plain header and the backdrop meet without an edge */}
       <LinearGradient colors={[t.bg, `${t.bg}00`]} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 120 }} />
       {/* and under the tab bar at the bottom */}
