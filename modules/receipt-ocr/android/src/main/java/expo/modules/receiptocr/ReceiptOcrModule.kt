@@ -17,8 +17,19 @@ class ReceiptOcrModule : Module() {
       TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).process(image)
         // one string per printed line, sorted top to bottom so "Total ..... 400" stays on one line
         .addOnSuccessListener { r ->
-          val lines = r.textBlocks.flatMap { it.lines }.sortedBy { it.boundingBox?.centerY() ?: 0 }
-          promise.resolve(groupRows(lines.map { Triple(it.boundingBox?.centerY() ?: 0, it.boundingBox?.left ?: 0, it.text) }, lines.map { it.boundingBox?.height() ?: 20 }.average()))
+          val lines = r.textBlocks.flatMap { it.lines }
+          // a receipt photographed sideways or tilted: turn every line back upright (by the lines' average angle) before
+          // sorting, so "Total ..... 6473.00" is still one row
+          val a = Math.toRadians(lines.map { it.angle.toDouble() }.average().takeIf { !it.isNaN() } ?: 0.0)
+          val c = Math.cos(a); val s = Math.sin(a)
+          val rows = lines.map { l ->
+            val b = l.boundingBox; val x = (b?.exactCenterX() ?: 0f).toDouble(); val y = (b?.exactCenterY() ?: 0f).toDouble()
+            val w = (b?.width() ?: 0).toDouble(); val h = (b?.height() ?: 0).toDouble()
+            // upright position; the line's left edge is its centre minus half its upright length
+            val ux = x * c + y * s; val uy = -x * s + y * c
+            Triple(uy.toInt(), (ux - Math.max(w, h) / 2).toInt(), l.text) to Math.min(w, h)
+          }.sortedBy { it.first.first }
+          promise.resolve(groupRows(rows.map { it.first }, rows.map { it.second }.average().takeIf { !it.isNaN() } ?: 20.0))
         }
         .addOnFailureListener { e -> promise.reject("ERR_OCR", e.message, e) }
     }

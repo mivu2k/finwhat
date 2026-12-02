@@ -9,7 +9,7 @@ export function ThreadRow({ item, showChannel }: { item: Thread; showChannel?: b
   const replies = Number(item.reply_count ?? 0);
   const who = [showChannel && item.channel ? `#${item.channel.name}` : null, item.author?.full_name?.split(' ')[0], ago(item.created_at), replies ? `${replies} ${replies === 1 ? 'reply' : 'replies'}` : null].filter(Boolean).join(' · ');
   return (
-    <Press enter accessibilityRole="link" onPress={() => router.push(`/thread/${item.id}`)}
+    <Press accessibilityRole="link" onPress={() => router.push(`/thread/${item.id}`)}
       style={({ pressed }) => ({ flexDirection: 'row', gap: 12, padding: 14, marginBottom: 8, borderRadius: radius.lg, ...shadow(t), backgroundColor: pressed ? t.surface : t.card, borderWidth: 1, borderColor: t.border,
         borderLeftWidth: 4, borderLeftColor: STATUS_COLOR[item.status] })}>
       <Avatar name={item.author?.full_name ?? '?'} size={36} />

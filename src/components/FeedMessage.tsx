@@ -32,7 +32,7 @@ export function FeedMessage({ item, grouped }: { item: Thread; grouped?: boolean
 
   return (
     // a chat message, not a card: the whole row is the tap target and lights up on hover; spacing and the avatar separate posts
-    <Press enter accessibilityRole="link" onPress={open}
+    <Press accessibilityRole="link" onPress={open}
       accessibilityLabel={`${name}: ${advance ? 'Advance' : 'Expense'} ${title}, ${filled ? money(item.amount, item.currency) : 'no amount'}, status ${item.status.replace('_', ' ')}${replies ? `, ${replies} replies` : ''}. Open thread`}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({ flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingTop: grouped ? 4 : 12, paddingBottom: 6,
         backgroundColor: pressed || hovered ? t.surface : 'transparent' })}>

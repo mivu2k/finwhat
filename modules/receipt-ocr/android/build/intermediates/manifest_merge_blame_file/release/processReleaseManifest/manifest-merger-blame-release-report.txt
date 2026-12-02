@@ -6,4 +6,16 @@
 5-->INJECTED
 5-->INJECTED
 6
-7</manifest>
+7    <application>
+7-->/home/pc/vb/finwhat/modules/receipt-ocr/android/src/main/AndroidManifest.xml:2:3-5:17
+8
+9        <!-- Play Services fetches the text-recognition model when the app is installed, not at the first scan (which may be offline) -->
+10        <meta-data
+10-->/home/pc/vb/finwhat/modules/receipt-ocr/android/src/main/AndroidManifest.xml:4:5-90
+11            android:name="com.google.mlkit.vision.DEPENDENCIES"
+11-->/home/pc/vb/finwhat/modules/receipt-ocr/android/src/main/AndroidManifest.xml:4:16-67
+12            android:value="ocr" />
+12-->/home/pc/vb/finwhat/modules/receipt-ocr/android/src/main/AndroidManifest.xml:4:68-87
+13    </application>
+14
+15</manifest>

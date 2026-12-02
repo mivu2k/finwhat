@@ -18,7 +18,7 @@ function NavBar({ state, descriptors, emitter, navigateToTab, vertical }: Bottom
   const items = state.routes.map((r, i) => {
     const on = state.index === i;
     const o = descriptors[r.key].options;
-    const go = () => { const e = emitter.emit({ type: 'tabPress', target: r.key, canPreventDefault: true }); if (!on && !e.defaultPrevented) { if (!vertical) LayoutAnimation.configureNext({ duration: 420, update: { type: 'spring', springDamping: 0.62 }, create: { type: 'easeOut', property: 'opacity', duration: 200 } }); navigateToTab(r.key); } };
+    const go = () => { const e = emitter.emit({ type: 'tabPress', target: r.key, canPreventDefault: true }); if (!on && !e.defaultPrevented) { if (!vertical) LayoutAnimation.configureNext({ duration: 300, update: { type: 'spring', springDamping: 0.9 }, create: { type: 'easeOut', property: 'opacity', duration: 160 } }); navigateToTab(r.key); } };
     const showLabel = on || vertical;
     const color = on ? t.onHero : t.muted;
     const inner = <>

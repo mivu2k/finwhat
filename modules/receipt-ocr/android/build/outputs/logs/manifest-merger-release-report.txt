@@ -1,16 +1,24 @@
 -- Merging decision tree log ---
 manifest
-ADDED from /home/pc/vb/finwhat/modules/receipt-ocr/android/build/intermediates/tmp/ProcessLibraryManifest/release/tempAndroidManifest7252430135749966991.xml:2:13-83
-INJECTED from /home/pc/vb/finwhat/modules/receipt-ocr/android/build/intermediates/tmp/ProcessLibraryManifest/release/tempAndroidManifest7252430135749966991.xml:2:13-83
+ADDED from /home/pc/vb/finwhat/modules/receipt-ocr/android/src/main/AndroidManifest.xml:1:1-6:12
+INJECTED from /home/pc/vb/finwhat/modules/receipt-ocr/android/src/main/AndroidManifest.xml:1:1-6:12
 	package
-		INJECTED from /home/pc/vb/finwhat/modules/receipt-ocr/android/build/intermediates/tmp/ProcessLibraryManifest/release/tempAndroidManifest7252430135749966991.xml
+		INJECTED from /home/pc/vb/finwhat/modules/receipt-ocr/android/src/main/AndroidManifest.xml
 	xmlns:android
-		ADDED from /home/pc/vb/finwhat/modules/receipt-ocr/android/build/intermediates/tmp/ProcessLibraryManifest/release/tempAndroidManifest7252430135749966991.xml:2:23-81
+		ADDED from /home/pc/vb/finwhat/modules/receipt-ocr/android/src/main/AndroidManifest.xml:1:11-69
+application
+ADDED from /home/pc/vb/finwhat/modules/receipt-ocr/android/src/main/AndroidManifest.xml:2:3-5:17
+meta-data#com.google.mlkit.vision.DEPENDENCIES
+ADDED from /home/pc/vb/finwhat/modules/receipt-ocr/android/src/main/AndroidManifest.xml:4:5-90
+	android:value
+		ADDED from /home/pc/vb/finwhat/modules/receipt-ocr/android/src/main/AndroidManifest.xml:4:68-87
+	android:name
+		ADDED from /home/pc/vb/finwhat/modules/receipt-ocr/android/src/main/AndroidManifest.xml:4:16-67
 uses-sdk
-INJECTED from /home/pc/vb/finwhat/modules/receipt-ocr/android/build/intermediates/tmp/ProcessLibraryManifest/release/tempAndroidManifest7252430135749966991.xml reason: use-sdk injection requested
-INJECTED from /home/pc/vb/finwhat/modules/receipt-ocr/android/build/intermediates/tmp/ProcessLibraryManifest/release/tempAndroidManifest7252430135749966991.xml
-INJECTED from /home/pc/vb/finwhat/modules/receipt-ocr/android/build/intermediates/tmp/ProcessLibraryManifest/release/tempAndroidManifest7252430135749966991.xml
+INJECTED from /home/pc/vb/finwhat/modules/receipt-ocr/android/src/main/AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from /home/pc/vb/finwhat/modules/receipt-ocr/android/src/main/AndroidManifest.xml
+INJECTED from /home/pc/vb/finwhat/modules/receipt-ocr/android/src/main/AndroidManifest.xml
 	android:targetSdkVersion
-		INJECTED from /home/pc/vb/finwhat/modules/receipt-ocr/android/build/intermediates/tmp/ProcessLibraryManifest/release/tempAndroidManifest7252430135749966991.xml
+		INJECTED from /home/pc/vb/finwhat/modules/receipt-ocr/android/src/main/AndroidManifest.xml
 	android:minSdkVersion
-		INJECTED from /home/pc/vb/finwhat/modules/receipt-ocr/android/build/intermediates/tmp/ProcessLibraryManifest/release/tempAndroidManifest7252430135749966991.xml
+		INJECTED from /home/pc/vb/finwhat/modules/receipt-ocr/android/src/main/AndroidManifest.xml

@@ -20,8 +20,8 @@ AccessibilityInfo.addEventListener?.('reduceMotionChanged', v => { reduceMotion 
 const useNative = Platform.OS !== 'web';
 /** how a press feels per style: how far it sinks and how much it bounces back */
 const FEEL: Record<string, { scale: number; bounce: number; ripple?: boolean }> = {
-  glass: { scale: 0.94, bounce: 14 }, neumorph: { scale: 0.97, bounce: 2 }, skeuo: { scale: 0.97, bounce: 4 },
-  minimal: { scale: 0.97, bounce: 6 }, flat: { scale: 0.96, bounce: 8 }, material: { scale: 0.98, bounce: 4, ripple: true }, bento: { scale: 0.95, bounce: 10 },
+  glass: { scale: 0.97, bounce: 3 }, neumorph: { scale: 0.98, bounce: 0 }, skeuo: { scale: 0.98, bounce: 1 },
+  minimal: { scale: 0.98, bounce: 1 }, flat: { scale: 0.98, bounce: 2 }, material: { scale: 0.99, bounce: 0, ripple: true }, bento: { scale: 0.97, bounce: 3 },
 };
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 /** Pressable that springs when pressed (drop-in: same props, style may be a function of { pressed }). */
@@ -32,7 +32,7 @@ export function Press({ style, onPressIn, onPressOut, android_ripple, enter, ...
   const feel = FEEL[t.style ?? 'glass'] ?? FEEL.glass;
   const [scale] = useState(() => new Animated.Value(1));
   const [pressed, setPressed] = useState(false);
-  const spring = (to: number) => { if (!reduceMotion) Animated.spring(scale, { toValue: to, useNativeDriver: useNative, speed: 40, bounciness: feel.bounce }).start(); };
+  const spring = (to: number) => { if (!reduceMotion) Animated.spring(scale, { toValue: to, useNativeDriver: useNative, speed: 28, bounciness: feel.bounce }).start(); };
   const resolved = typeof style === 'function' ? style({ pressed, hovered: false } as PressableStateCallbackType) : style;
   return (
     <AnimatedPressable {...p} android_ripple={android_ripple ?? (feel.ripple ? { color: t.primarySoft, foreground: true } : undefined)}
@@ -44,8 +44,8 @@ export function Press({ style, onPressIn, onPressOut, android_ripple, enter, ...
 /** Style that fades and lifts a view in once, when it first appears. `delay` staggers a list. */
 export function useAppear(delay = 0): ViewStyle {
   const [v] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
-  useEffect(() => { if (!reduceMotion) Animated.timing(v, { toValue: 1, duration: 320, delay: Math.min(delay, 400), easing: Easing.out(Easing.cubic), useNativeDriver: useNative }).start(); }, [v, delay]);
-  return { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] } as unknown as ViewStyle;
+  useEffect(() => { if (!reduceMotion) Animated.timing(v, { toValue: 1, duration: 220, delay: Math.min(delay, 200), easing: Easing.out(Easing.cubic), useNativeDriver: useNative }).start(); }, [v, delay]);
+  return { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] } as unknown as ViewStyle;
 }
 export function Appear({ children, delay = 0, style }: { children: ReactNode; delay?: number; style?: StyleProp<ViewStyle> }) {
   return <Animated.View style={[style, useAppear(delay)]}>{children}</Animated.View>;
@@ -112,7 +112,9 @@ function paletteTokens(p: string): Partial<Theme> {
   return { bg: base, chatBg: base, text, muted: mix(text, base, 0.3), faint: mix(text, base, 0.5), border: mix(base, sup, 0.22),
     card, container: card, containerHigh: mix(base, sup, 0.16), surface: mix(base, sup, dk ? 0.05 : 0.1), bubble: card,
     primary: acc, primaryText: onAcc, primaryContainer: acc, onPrimaryContainer: onAcc, primarySoft: mix(base, acc, 0.18), bubbleMe: mix(base, acc, 0.18),
-    primaryDark: dk ? mix(acc, '#FFFFFF', 0.45) : mix(acc, '#000000', 0.3), hero: [acc, acc], glassEdge: mix(base, sup, 0.3), blobA: acc, blobB: sup, blobC: mix(acc, sup, 0.5) };
+    primaryDark: dk ? mix(acc, '#FFFFFF', 0.45) : mix(acc, '#000000', 0.3), hero: [acc, acc], glassEdge: mix(base, sup, 0.3),
+    // background washes are tinted from the base, so a dark palette never gets a bright wash behind its light text
+    blobA: mix(base, acc, dk ? 0.5 : 0.4), blobB: mix(base, sup, dk ? 0.18 : 0.25), blobC: mix(base, acc, dk ? 0.3 : 0.25) };
 }
 const prefListeners = new Set<() => void>();
 export const getAppearance = () => prefs;
@@ -148,7 +150,13 @@ export function useTheme(): Theme {
     if (palette) Object.assign(t0, paletteTokens(palette));
     const t1 = { ...t0, ...st.tokens?.(t0, isDark) };
     if (pickedBg) t1.bg = t1.chatBg = pickedBg;
-    if (palette) Object.assign(t1, paletteTokens(palette)); // the palette's colours win; the style keeps its shapes
+    if (palette) {
+      Object.assign(t1, paletteTokens(palette)); // the palette's colours win; the style keeps its shapes
+      if (style === 'glass') { // ...and glass keeps its see-through panes
+        const g = STYLES.glass.tokens!(t1, isDark);
+        Object.assign(t1, { card: g.card, surface: g.surface, container: g.container, glassEdge: g.glassEdge, glassShadow: g.glassShadow });
+      }
+    }
     themes.set(k, t1);
   }
   return themes.get(k)!;
@@ -427,7 +435,7 @@ export function DateField({ label, value, onChangeText, optional, style }: {
   );
 }
 
-const PRESETS: [string, string][] = [['Obsidian', '#090709,#CAC8C7,#D12D23'], ['Midnight', '#0B1020,#C9D3E6,#5B8CFF'], ['Forest', '#0F1A14,#D8E3D0,#E3B341'],
+const PRESETS: [string, string][] = [['Obsidian', '#090709,#CAC8C7,#D12D23'], ['Steel', '#1B2026,#C3CAD3,#5B8DB8'], ['Midnight', '#0B1020,#C9D3E6,#5B8CFF'], ['Forest', '#0F1A14,#D8E3D0,#E3B341'],
   ['Paper', '#F4F1EA,#1C1C1C,#1F5EFF'], ['Sand', '#EFE6D8,#2B2A28,#C2410C'], ['Mint', '#F2FBF7,#12332A,#0E9F6E']];
 const SLOTS = ['Base', 'Support', 'Accent'];
 const SLOT_HINT = ['Background, 60%', 'Text and cards, 30%', 'Buttons and links, 10%'];

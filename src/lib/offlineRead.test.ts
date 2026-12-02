@@ -57,3 +57,28 @@ X Loaded                             Rs1
   assert.equal(r.fields.vendor.value, "Chucky's Chicken (DHA)");
   assert.deepEqual(r.line_items.map(i => [i.description, i.amount]), [['Mac n Fries', 1980], ['Loaded Tenders', 1350]]);
 });
+
+test('offline receipt: pharmacy bill with several totals picks the one paid', () => {
+  const r = readReceipt(`A- LATIF PHARMACY
+Plaza SEctor E, DHA Phase II Islamabad
+PH # 051-5418574 Whatsapp # 0329-6443930
+Invoice #: 334013  POS No.: 144819
+Cashier: YASIR  29/11/2026 02:40:51 PM
+Mode of Payment: DEFAULT
+1 Accu Check Instant 50s  1  2181.00
+2 Lotepred T 5ml Susp  1  575.85
+3 Xepat Od Ophtal Solution  1  745.20
+Total Qty: 139
+Total Amount:  6795.05
+Total Excluding Tax:  6,462.36
+Sales Tax:  333.00
+Discount:  323.12
+POS Service Fee:  1.00
+Total Inclusive Tax:  6473.00
+You Saved Rs 323.12`, o);
+  assert.equal(r.fields.amount.value, 6473);
+  assert.equal(r.fields.tax.value, 333);
+  assert.equal(r.fields.expense_date.value, '2026-11-29');
+  assert.equal(r.fields.vendor.value, 'A- LATIF PHARMACY');
+  assert.deepEqual(r.line_items.map(i => i.amount), [2181, 575.85, 745.2]);
+});

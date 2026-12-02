@@ -37,11 +37,16 @@ export function readReceipt(text: string, o: { categories: string[]; defaultCurr
   }
   cents = (text.match(/\d\.\d\d\b/g) ?? []).length >= 2;
   // the paid total: prefer "grand total / net payable / amount due", never "sub total"
-  const totalLine = [/grand\s*total|net\s*(total|payable|amount)|amount\s*(due|payable)|total\s*(due|payable)/i, /\b[t7]?[o0]ta[l1]?\b/i] // OCR drops letters: "ota", "Tota1"
-    .map(re => lines.filter(l => re.test(l) && !/sub\s*-?\s*total/i.test(l) && lastMoney(l) != null).at(-1)).find(Boolean);
+  // the amount actually paid: "grand total / net payable / total inclusive of tax" first, then any plain "total";
+  // never a subtotal, a total before tax, a quantity or a "you saved" line
+  const notPaid = /sub\s*-?\s*total|excl|qty|quantity|items|saved|discount/i;
+  const totalLine = [/grand\s*total|net\s*(total|payable|amount)|amount\s*(due|payable)|total\s*(due|payable)|incl(usive)?\b.*tax|total\s*incl/i,
+    /\b[t7]?[o0]ta[l1]?\b/i] // OCR drops letters: "ota", "Tota1"
+    .map(re => lines.filter(l => re.test(l) && !notPaid.test(l) && lastMoney(l) != null).at(-1)).find(Boolean);
   const amounts = lines.filter(l => !/\b(ph|tel|phone|ntn|no)\b/i.test(l)).map(lastMoney).filter((n): n is number => n != null && n < 1e8);
   const amount = (totalLine ? lastMoney(totalLine) : amounts.length ? Math.max(...amounts) : null) || null; // 0 is a misread, not a total
-  const taxLine = lines.find(l => /\b(gst|vat|sales\s*tax|tax)\b/i.test(l) && lastMoney(l) != null);
+  // the tax amount itself, not "total excluding/inclusive of tax"
+  const taxLine = lines.find(l => /\b(gst|vat|sales\s*tax|tax)\b/i.test(l) && !/total|excl|incl/i.test(l) && lastMoney(l) != null);
   // the shop's name: the first plain line at the top, skipping delivery apps and "not a receipt" banners
   const named = (l?: string) => !!l && /[a-z]{3}/i.test(l) && !NOT_ITEM.test(l) && !/^\W*\d/.test(l) && !/not a receipt|foodpanda|careem|bykea|uber|daraz/i.test(l);
   const vendor = lines.slice(0, 6).find(l => named(l))?.replace(/\s*\([^)]*$/, m => (m.includes('(') ? `${m})` : m)) ?? null;
