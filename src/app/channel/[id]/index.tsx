@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
@@ -8,7 +8,7 @@ import { useChannel } from '../../../lib/useChannel';
 import { useUserId } from '../../../lib/auth';
 import { useT } from '../../../lib/i18n';
 import { isApprover, type Status } from '../../../lib/workflow';
-import { Button, Field, Skeleton, Alert, Chips, Empty, IconButton, Screen, Sheet, inset, raised, useTheme } from '../../../lib/ui';
+import { Press, Button, Field, Skeleton, Alert, Chips, Empty, IconButton, Screen, Sheet, inset, raised, useTheme } from '../../../lib/ui';
 import { FeedMessage } from '../../../components/FeedMessage';
 import { parseQuickList } from '../../../lib/quickList';
 import { Ionicons } from '@expo/vector-icons';
@@ -126,7 +126,7 @@ export default function ChannelThreads() {
         </View>) }} />
       <View style={{ paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderColor: t.border, backgroundColor: t.card }}>
         {mineCount > 0 && filter !== 'you' && (
-          <Pressable accessibilityRole="button" onPress={() => setFilter('you')}
+          <Press accessibilityRole="button" onPress={() => setFilter('you')}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, marginBottom: 10, borderRadius: 12,
               backgroundColor: pressed ? t.surface : t.warnSoft })}>
             <Ionicons name="alert-circle" size={20} color={t.warn} />
@@ -134,7 +134,7 @@ export default function ChannelThreads() {
               {[toReview ? `${toReview} waiting for your approval` : null, toFix ? `${toFix} of yours to finish` : null].filter(Boolean).join(' · ')}
             </Text>
             <Text style={{ color: t.warn, fontWeight: '700', fontSize: 14 }}>Show</Text>
-          </Pressable>
+          </Press>
         )}
         <Chips scroll options={chipOptions} value={filter} onChange={setFilter} />
         {channel?.my_scope && channel.my_scope !== 'all' && (
@@ -143,11 +143,11 @@ export default function ChannelThreads() {
         {!!channel?.subchannels?.length && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 10 }}>
             {channel.subchannels.map(c => (
-              <Pressable key={c.id} accessibilityRole="link" onPress={() => router.push(`/channel/${c.id}`)}
+              <Press key={c.id} accessibilityRole="link" onPress={() => router.push(`/channel/${c.id}`)}
                 style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 10, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: t.primarySoft }}>
                 <Ionicons name="return-down-forward" size={14} color={t.primaryDark} />
                 <Text style={{ color: t.primaryDark, fontWeight: '600', fontSize: 13 }}>{c.name}</Text>
-              </Pressable>
+              </Press>
             ))}
           </ScrollView>
         )}
@@ -194,12 +194,12 @@ export default function ChannelThreads() {
       {canCreate ? (
         // a chat box: type "lunch 400" (or "lunch 400, taxi 600") and send; camera, mic and the full form sit beside it
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10, padding: 10, paddingBottom: 12 + insets.bottom, backgroundColor: t.card }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Open a form: full expense, several at once, or an advance" onPress={() => setFormMenu(true)}
+          <Press accessibilityRole="button" accessibilityLabel="Open a form: full expense, several at once, or an advance" onPress={() => setFormMenu(true)}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, height: 44, paddingHorizontal: 12, borderRadius: 22,
               ...(pressed ? inset(t, 3) : raised(t, 3)) })}>
             <Ionicons name="document-text-outline" size={17} color={t.primary} />
             <Text style={{ color: t.text, fontWeight: '700', fontSize: 13 }}>Form</Text>
-          </Pressable>
+          </Press>
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', ...inset(t, 3), borderRadius: 22, paddingLeft: 14, paddingRight: 4, minHeight: 44 }}>
             <TextInput value={quick} onChangeText={setQuick} placeholder="lunch 400, taxi 600" placeholderTextColor={t.faint} multiline
               accessibilityLabel="Type an expense, like lunch 400" onSubmitEditing={quickSend} blurOnSubmit numberOfLines={1}

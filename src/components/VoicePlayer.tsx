@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native'; // the seek bar keeps Pressable: it needs a ref to measure
 import { Ionicons } from '@expo/vector-icons';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
-import { radius, useTheme } from '../lib/ui';
+import { Press, radius, useTheme } from '../lib/ui';
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -29,18 +29,18 @@ export function VoicePlayer({ url, compact }: { url: string; mine?: boolean; com
     if (st.playing) player.pause(); else player.play();
   };
   if (compact) return ( // just the button, with a ring that fills as it plays: fits a list row
-    <Pressable accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause voice note' : 'Play voice note'} onPress={toggle} hitSlop={4}
+    <Press accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause voice note' : 'Play voice note'} onPress={toggle} hitSlop={4}
       style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: t.primary, alignItems: 'center', justifyContent: 'center',
         borderWidth: 3, borderColor: pct > 0 ? t.primarySoft : t.primary }}>
       {pending ? <ActivityIndicator color={t.primaryText} /> : <Ionicons name={st.playing ? 'pause' : 'play'} size={18} color={t.primaryText} />}
-    </Pressable>
+    </Press>
   );
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, minWidth: 200 }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause voice note' : 'Play voice note'} onPress={toggle}
+      <Press accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause voice note' : 'Play voice note'} onPress={toggle}
         style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: t.primary, alignItems: 'center', justifyContent: 'center' }}>
         {pending ? <ActivityIndicator color={t.primaryText} /> : <Ionicons name={st.playing ? 'pause' : 'play'} size={20} color={t.primaryText} />}
-      </Pressable>
+      </Press>
       <View style={{ flex: 1, gap: 2 }}>
         <Pressable accessibilityRole="adjustable" accessibilityLabel="Voice note position" accessibilityValue={{ text: `${clock(st.currentTime)} of ${clock(duration)}` }}
           ref={track} disabled={!duration}

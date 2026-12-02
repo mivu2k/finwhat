@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { api, errMsg, uploadFile, type Settlement, type Thread } from '../lib/api';
-import { Alert, Button, Chips, DateField, Field, IconButton, confirmAsync, money, radius, useTheme } from '../lib/ui';
+import { Press, Alert, Button, Chips, DateField, Field, IconButton, confirmAsync, money, radius, useTheme } from '../lib/ui';
 
 type Picked = { uri: string; name: string; mime: string };
 
@@ -93,7 +93,7 @@ export function AdvancePanel({ thread, canAct, canReview, uid, isOwner, onChange
       {(thread.settlements ?? []).map(s => (
         <View key={s.id} style={{ backgroundColor: t.card, borderRadius: radius.sm, paddingLeft: 10, gap: 4, paddingBottom: s.kind === 'expense' ? 8 : 0 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52 }}>
-            <Pressable disabled={!s.attachment} accessibilityRole={s.attachment ? 'link' : undefined} accessibilityLabel={`Open evidence for ${s.description}`} onPress={() => onOpen(s)}
+            <Press disabled={!s.attachment} accessibilityRole={s.attachment ? 'link' : undefined} accessibilityLabel={`Open evidence for ${s.description}`} onPress={() => onOpen(s)}
               style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
               <Ionicons name={s.kind !== 'expense' ? 'return-down-back' : s.attachment?.mime === 'application/pdf' ? 'document-text' : 'image'} size={20} color={t.primary} />
               <View style={{ flex: 1 }}>
@@ -101,7 +101,7 @@ export function AdvancePanel({ thread, canAct, canReview, uid, isOwner, onChange
                 <Text style={{ color: t.muted, fontSize: 12 }}>{s.spent_on} · {s.by_name}</Text>
               </View>
               <Text style={{ color: t.text, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{money(s.amount, cur)}</Text>
-            </Pressable>
+            </Press>
             {canAct && open && (s.review_status !== 'accepted' || canReview) ? <IconButton name="trash-outline" size={18} color={t.danger} label={`Remove ${s.description}`} onPress={() => remove(s)} /> : <View style={{ width: 8 }} />}
           </View>
           {s.kind === 'expense' && (

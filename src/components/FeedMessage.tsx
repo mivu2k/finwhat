@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { Thread } from '../lib/api';
-import { Avatar, StatusPill, money, useTheme, type IconName } from '../lib/ui';
+import { Press, Avatar, StatusPill, money, useTheme, type IconName } from '../lib/ui';
 import { VoicePlayer } from './VoicePlayer';
 
 const time = (s: string) => new Date(s.includes('T') ? s : s.replace(' ', 'T') + 'Z').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -32,7 +32,7 @@ export function FeedMessage({ item, grouped }: { item: Thread; grouped?: boolean
 
   return (
     // a chat message, not a card: the whole row is the tap target and lights up on hover; spacing and the avatar separate posts
-    <Pressable accessibilityRole="link" onPress={open}
+    <Press enter accessibilityRole="link" onPress={open}
       accessibilityLabel={`${name}: ${advance ? 'Advance' : 'Expense'} ${title}, ${filled ? money(item.amount, item.currency) : 'no amount'}, status ${item.status.replace('_', ' ')}${replies ? `, ${replies} replies` : ''}. Open thread`}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({ flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingTop: grouped ? 4 : 12, paddingBottom: 6,
         backgroundColor: pressed || hovered ? t.surface : 'transparent' })}>
@@ -92,6 +92,6 @@ export function FeedMessage({ item, grouped }: { item: Thread; grouped?: boolean
           )}
         </View>
       </View>
-    </Pressable>
+    </Press>
   );
 }

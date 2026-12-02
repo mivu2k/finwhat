@@ -1,4 +1,4 @@
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEffect, useState } from 'react';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -8,7 +8,7 @@ import { useChannel } from '../../../lib/useChannel';
 import { useT } from '../../../lib/i18n';
 import { ExpenseForm, type FormValues } from '../../../components/ExpenseForm';
 import { ExpenseSheet } from '../../../components/ExpenseSheet';
-import { Alert, Chips, Screen, confirmAsync, okToSubmit, useTheme } from '../../../lib/ui';
+import { Press, Alert, Chips, Screen, confirmAsync, okToSubmit, useTheme } from '../../../lib/ui';
 
 export default function NewExpense() {
   const { id, kind, view: startView } = useLocalSearchParams<{ id: string; kind?: string; view?: string }>();
@@ -85,10 +85,10 @@ export default function NewExpense() {
             <Text style={{ color: t.muted, fontSize: 13, fontWeight: '600' }}>Start from a template (long press to delete)</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {templates.map(x => (
-                <Pressable key={x.id} accessibilityRole="button" onPress={() => setInitial({ key: x.id + Date.now(), values: x.data })} onLongPress={() => deleteTemplate(x.id, x.name)}
+                <Press key={x.id} accessibilityRole="button" onPress={() => setInitial({ key: x.id + Date.now(), values: x.data })} onLongPress={() => deleteTemplate(x.id, x.name)}
                   style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: 8, justifyContent: 'center', backgroundColor: t.primarySoft }}>
                   <Text style={{ color: t.primaryDark, fontWeight: '600' }}>{x.name}</Text>
-                </Pressable>
+                </Press>
               ))}
             </View>
           </View>

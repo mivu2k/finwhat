@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Tabs, type BottomTabBarProps } from 'expo-router/tabs';
-import { LayoutAnimation, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { LayoutAnimation, Text, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../lib/api';
 import { useT } from '../../lib/i18n';
-import { OutboxBanner, raised, useTheme, type IconName } from '../../lib/ui';
+import { Press, OutboxBanner, raised, useTheme, type IconName } from '../../lib/ui';
 
 const icon = (on: IconName, off: IconName) => ({ focused, color }: { focused: boolean; color: unknown }) =>
   <Ionicons name={focused ? on : off} size={22} color={color as string} />;
@@ -18,7 +18,7 @@ function NavBar({ state, descriptors, emitter, navigateToTab, vertical }: Bottom
   const items = state.routes.map((r, i) => {
     const on = state.index === i;
     const o = descriptors[r.key].options;
-    const go = () => { const e = emitter.emit({ type: 'tabPress', target: r.key, canPreventDefault: true }); if (!on && !e.defaultPrevented) { if (!vertical) LayoutAnimation.configureNext(LayoutAnimation.create(180, 'easeInEaseOut', 'opacity')); navigateToTab(r.key); } };
+    const go = () => { const e = emitter.emit({ type: 'tabPress', target: r.key, canPreventDefault: true }); if (!on && !e.defaultPrevented) { if (!vertical) LayoutAnimation.configureNext({ duration: 420, update: { type: 'spring', springDamping: 0.62 }, create: { type: 'easeOut', property: 'opacity', duration: 200 } }); navigateToTab(r.key); } };
     const showLabel = on || vertical;
     const color = on ? t.onHero : t.muted;
     const inner = <>
@@ -29,9 +29,9 @@ function NavBar({ state, descriptors, emitter, navigateToTab, vertical }: Bottom
     </>;
     const box = { flexDirection: 'row', gap: vertical ? 12 : 6, height: 50, alignItems: 'center', justifyContent: vertical ? 'flex-start' : 'center', paddingHorizontal: vertical ? 14 : 0, borderRadius: 16, overflow: 'hidden' } as const;
     return (
-      <Pressable key={r.key} accessibilityRole="tab" accessibilityLabel={o.title} accessibilityState={{ selected: on }} onPress={go} style={vertical ? undefined : { flex: on ? 2.3 : 1 }}>
+      <Press key={r.key} accessibilityRole="tab" accessibilityLabel={o.title} accessibilityState={{ selected: on }} onPress={go} style={vertical ? undefined : { flex: on ? 2.3 : 1 }}>
         {on ? <LinearGradient colors={t.hero} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={box}>{inner}</LinearGradient> : <View style={box}>{inner}</View>}
-      </Pressable>
+      </Press>
     );
   });
   if (vertical) return (

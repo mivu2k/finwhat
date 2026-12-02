@@ -1,8 +1,8 @@
 import { useRef, useState, type ComponentRef } from 'react';
-import { Platform, Pressable, Text, TextInput, View, type TextInputKeyPressEvent } from 'react-native';
+import { Platform, Text, TextInput, View, type TextInputKeyPressEvent } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar, IconButton, radius, useTheme } from '../lib/ui';
+import { Press, Avatar, IconButton, radius, useTheme } from '../lib/ui';
 
 export type Mentionable = { id: string; name: string; email: string };
 /** The handle the server matches: first name, else the email's local part (see POST /threads/:id/messages). */
@@ -54,14 +54,14 @@ export function Composer({ value, onChange, onSend, onAttach, members, placehold
         <View accessibilityRole="menu" style={{ backgroundColor: t.containerHigh, borderRadius: radius.md, paddingVertical: 6 }}>
           <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600', paddingHorizontal: 14, paddingVertical: 4 }}>Mention someone</Text>
           {matches.map(m => (
-            <Pressable key={m.id} accessibilityRole="menuitem" onPress={() => pick(m)}
+            <Press key={m.id} accessibilityRole="menuitem" onPress={() => pick(m)}
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, minHeight: 48, backgroundColor: pressed ? t.surface : 'transparent' })}>
               <Avatar name={m.name} size={30} />
               <View style={{ flex: 1 }}>
                 <Text style={{ color: t.text, fontWeight: '600' }} numberOfLines={1}>{m.name}</Text>
                 <Text style={{ color: t.muted, fontSize: 12 }}>@{handle(m)}</Text>
               </View>
-            </Pressable>
+            </Press>
           ))}
         </View>
       )}
@@ -85,11 +85,11 @@ export function Composer({ value, onChange, onSend, onAttach, members, placehold
           <IconButton name="at" label="Mention someone" color={query !== undefined ? t.primary : t.muted}
             onPress={() => { onChange(value && !/\s$/.test(value) ? `${value} @` : `${value}@`); input.current?.focus(); }} />
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Send" onPress={send} disabled={!canSend}
+        <Press accessibilityRole="button" accessibilityLabel="Send" onPress={send} disabled={!canSend}
           style={({ pressed }) => ({ width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center',
             backgroundColor: canSend ? (pressed ? t.primaryDark : t.primary) : t.surface })}>
           <Ionicons name="send" size={20} color={canSend ? t.primaryText : t.faint} />
-        </Pressable>
+        </Press>
       </View>
     </View>
   );

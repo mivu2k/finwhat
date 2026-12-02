@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { API_URL, LOCAL_TOKEN, api, errMsg, pingApi, setApiUrl, setMode, setToken, type User } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useT } from '../lib/i18n';
-import { Button, Field, HeroPanel, IconButton, radius, shadow, useTheme, type IconName } from '../lib/ui';
+import { Press, Button, Field, HeroPanel, IconButton, radius, shadow, useTheme, type IconName } from '../lib/ui';
 
 /** Which server this app talks to. Lets a test APK point at whatever machine runs the API. */
 function ServerSetting() {
@@ -19,12 +19,12 @@ function ServerSetting() {
     if (ok) { await setApiUrl(url); setOpen(false); }
   }
   if (!open) return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Server ${API_URL}. Change`} onPress={() => { setUrl(API_URL); setState('idle'); setOpen(true); }}
+    <Press accessibilityRole="button" accessibilityLabel={`Server ${API_URL}. Change`} onPress={() => { setUrl(API_URL); setState('idle'); setOpen(true); }}
       style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, minHeight: 40 }}>
       <Ionicons name="server-outline" size={14} color={t.faint} />
       <Text style={{ color: t.faint, fontSize: 13 }} numberOfLines={1}>Server: {API_URL}</Text>
       <Text style={{ color: t.primary, fontSize: 13, fontWeight: '700' }}>Change</Text>
-    </Pressable>
+    </Press>
   );
   return (
     <View style={{ gap: 10, backgroundColor: t.card, borderRadius: radius.lg, padding: 16 }}>
@@ -145,16 +145,16 @@ export default function Login() {
           </View>
 
           {!signup && !forgot && (
-            <Pressable accessibilityRole="button" onPress={() => setForgot(true)} style={{ alignSelf: 'center', minHeight: 36, justifyContent: 'center' }}>
+            <Press accessibilityRole="button" onPress={() => setForgot(true)} style={{ alignSelf: 'center', minHeight: 36, justifyContent: 'center' }}>
               <Text style={{ color: t.primary, fontWeight: '700', fontSize: 13 }}>Forgot password?</Text>
-            </Pressable>
+            </Press>
           )}
           {forgot && <ForgotPassword email={email} onDone={e => { setEmail(e); setForgot(false); }} />}
           <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, flexWrap: 'wrap' }}>
             <Text style={{ color: t.muted }}>{signup ? 'Already have an account?' : 'New here?'}</Text>
-            <Pressable accessibilityRole="button" onPress={switchMode} hitSlop={8}>
+            <Press accessibilityRole="button" onPress={switchMode} hitSlop={8}>
               <Text style={{ color: t.primary, fontWeight: '700' }}>{tr(signup ? 'Sign in' : 'Create account')}</Text>
-            </Pressable>
+            </Press>
           </View>
 
           {signup && (

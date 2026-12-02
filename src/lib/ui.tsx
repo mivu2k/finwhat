@@ -1,5 +1,5 @@
-import { ActivityIndicator, Animated, Easing, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, useColorScheme,
-  type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, LayoutAnimation, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, useColorScheme,
+  type PressableProps, type PressableStateCallbackType, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { createElement, useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
@@ -11,6 +11,47 @@ import { api, onOutboxChange } from './api';
 import { useT } from './i18n';
 import type { Status } from './workflow';
 import { LABEL } from './workflow';
+
+// ───── motion: every press springs, cards arrive, the glass backdrop drifts. Each style has its own feel. ─────
+// Off when the phone asks for less motion (Settings → Accessibility → Remove animations).
+let reduceMotion = false;
+AccessibilityInfo.isReduceMotionEnabled?.().then(v => { reduceMotion = v; }).catch(() => {});
+AccessibilityInfo.addEventListener?.('reduceMotionChanged', v => { reduceMotion = v; });
+const useNative = Platform.OS !== 'web';
+/** how a press feels per style: how far it sinks and how much it bounces back */
+const FEEL: Record<string, { scale: number; bounce: number; ripple?: boolean }> = {
+  glass: { scale: 0.94, bounce: 14 }, neumorph: { scale: 0.97, bounce: 2 }, skeuo: { scale: 0.97, bounce: 4 },
+  minimal: { scale: 0.97, bounce: 6 }, flat: { scale: 0.96, bounce: 8 }, material: { scale: 0.98, bounce: 4, ripple: true }, bento: { scale: 0.95, bounce: 10 },
+};
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+/** Pressable that springs when pressed (drop-in: same props, style may be a function of { pressed }). */
+export function Press({ style, onPressIn, onPressOut, android_ripple, enter, ...p }: PressableProps & {
+  style?: StyleProp<ViewStyle> | ((s: PressableStateCallbackType) => StyleProp<ViewStyle>); /** fade and lift in when it first appears (list rows) */ enter?: boolean }) {
+  const t = useTheme();
+  const appear = useAppear() as unknown as { opacity: Animated.Value; transform: object[] };
+  const feel = FEEL[t.style ?? 'glass'] ?? FEEL.glass;
+  const [scale] = useState(() => new Animated.Value(1));
+  const [pressed, setPressed] = useState(false);
+  const spring = (to: number) => { if (!reduceMotion) Animated.spring(scale, { toValue: to, useNativeDriver: useNative, speed: 40, bounciness: feel.bounce }).start(); };
+  const resolved = typeof style === 'function' ? style({ pressed, hovered: false } as PressableStateCallbackType) : style;
+  return (
+    <AnimatedPressable {...p} android_ripple={android_ripple ?? (feel.ripple ? { color: t.primarySoft, foreground: true } : undefined)}
+      onPressIn={e => { setPressed(true); spring(feel.scale); onPressIn?.(e); }}
+      onPressOut={e => { setPressed(false); spring(1); onPressOut?.(e); }}
+      style={[resolved, enter ? { opacity: appear.opacity, transform: [...appear.transform, { scale }] } : { transform: [{ scale }] }] as never} />
+  );
+}
+/** Style that fades and lifts a view in once, when it first appears. `delay` staggers a list. */
+export function useAppear(delay = 0): ViewStyle {
+  const [v] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
+  useEffect(() => { if (!reduceMotion) Animated.timing(v, { toValue: 1, duration: 320, delay: Math.min(delay, 400), easing: Easing.out(Easing.cubic), useNativeDriver: useNative }).start(); }, [v, delay]);
+  return { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] } as unknown as ViewStyle;
+}
+export function Appear({ children, delay = 0, style }: { children: ReactNode; delay?: number; style?: StyleProp<ViewStyle> }) {
+  return <Animated.View style={[style, useAppear(delay)]}>{children}</Animated.View>;
+}
+/** Smoothly animates the next layout change (tab widths, rows appearing or leaving). */
+export const animateLayout = () => { if (!reduceMotion) LayoutAnimation.configureNext(LayoutAnimation.create(260, 'easeInEaseOut', 'opacity')); };
 
 // ───── design system ─────
 // Colour: warm paper ground, ink text, one deep-teal accent; status colours carry meaning and nothing else does.
@@ -277,7 +318,7 @@ export function Button({ title, onPress, kind = 'primary', disabled, busy, icon,
   const t = useTheme();
   const fg = { primary: t.primaryText, ghost: t.primary, danger: t.danger, text: t.primary }[kind];
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={title} disabled={disabled || busy} onPress={onPress}
+    <Press accessibilityRole="button" accessibilityLabel={title} disabled={disabled || busy} onPress={onPress}
       style={({ pressed }) => [{ minHeight: small ? 40 : 52, paddingHorizontal: small ? 14 : 20, borderRadius: radius.md,
         flexDirection: 'row', gap: 8, justifyContent: 'center', alignItems: 'center', opacity: disabled ? 0.45 : 1,
         // raised at rest, pressed in while held; the primary button keeps the accent fill so the main action stands out
@@ -287,18 +328,18 @@ export function Button({ title, onPress, kind = 'primary', disabled, busy, icon,
         {icon && <Ionicons name={icon} size={small ? 16 : 18} color={fg} />}
         <Text style={{ color: fg, fontWeight: '700', fontSize: small ? 13 : 15, flexShrink: 1 }}>{title}</Text>
       </>}
-    </Pressable>
+    </Press>
   );
 }
 
 export function IconButton({ name, onPress, label, color, size = 22, bg }: { name: IconName; onPress: () => void; label: string; color?: string; size?: number; bg?: string }) {
   const t = useTheme();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6}
+    <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6}
       style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
         ...(bg ? { ...(pressed ? inset(t, 3) : raised(t, 3)), backgroundColor: bg } : { backgroundColor: pressed ? t.surface : 'transparent' }) })}>
       <Ionicons name={name} size={size} color={color ?? t.text} />
-    </Pressable>
+    </Press>
   );
 }
 
@@ -354,12 +395,12 @@ export function DateField({ label, value, onChangeText, optional, style }: {
     );
   } else {
     input = (
-      <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${pretty(value) || 'not set'}`}
+      <Press accessibilityRole="button" accessibilityLabel={`${label}: ${pretty(value) || 'not set'}`}
         onPress={() => DateTimePickerAndroid.open({ value: toDate(value), mode: 'date', onValueChange: onPick })} style={[box, style]}>
         <Ionicons name="calendar-outline" size={18} color={t.faint} />
         <Text style={{ color: value ? t.text : t.faint, fontSize: 15, flex: 1 }}>{pretty(value) || 'Pick a date'}</Text>
         <Ionicons name="chevron-down" size={16} color={t.faint} />
-      </Pressable>
+      </Press>
     );
   }
   return (
@@ -370,16 +411,16 @@ export function DateField({ label, value, onChangeText, optional, style }: {
         {quick.map(([name, d]) => {
           const on = value === d;
           return (
-            <Pressable key={name} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onChangeText(d)}
+            <Press key={name} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onChangeText(d)}
               style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center', ...(on ? inset(t, 3) : raised(t, 3)) }}>
               <Text style={{ color: on ? t.primaryDark : t.text, fontSize: 13, fontWeight: on ? '700' : '500' }}>{name}</Text>
-            </Pressable>
+            </Press>
           );
         })}
         {optional && value ? (
-          <Pressable accessibilityRole="button" onPress={() => onChangeText('')} style={{ minHeight: 36, paddingHorizontal: 10, justifyContent: 'center' }}>
+          <Press accessibilityRole="button" onPress={() => onChangeText('')} style={{ minHeight: 36, paddingHorizontal: 10, justifyContent: 'center' }}>
             <Text style={{ color: t.muted, fontSize: 13, fontWeight: '600' }}>Clear</Text>
-          </Pressable>
+          </Press>
         ) : null}
       </View>
     </View>
@@ -412,12 +453,12 @@ export function AppearanceCard() {
           {modes.map(([id, name, icon]) => {
             const on = look.mode === id;
             return (
-              <Pressable key={id} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: !!pal }} disabled={!!pal}
+              <Press key={id} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: !!pal }} disabled={!!pal}
                 onPress={() => save({ mode: id }, { theme_mode: id })}
                 style={{ flex: 1, minHeight: 40, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, ...(on ? raised(t, 2) : {}) }}>
                 <Ionicons name={icon} size={15} color={on ? t.primary : t.muted} />
                 <Text style={{ color: on ? t.text : t.muted, fontWeight: on ? '700' : '500', fontSize: 14 }}>{name}</Text>
-              </Pressable>
+              </Press>
             );
           })}
         </View>
@@ -430,7 +471,7 @@ export function AppearanceCard() {
           {Object.entries(STYLES).map(([id, st]) => {
             const on = look.style === id, pt = { ...t, ...st.tokens?.(t, dk), style: id } as Theme; // preview drawn in that style
             return (
-              <Pressable key={id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={st.name}
+              <Press key={id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={st.name}
                 onPress={() => save({ style: id }, { ui_style: id })} style={{ width: 96, gap: 6, alignItems: 'center' }}>
                 <View style={{ width: 96, height: 72, borderRadius: 12, padding: 10, justifyContent: 'center', gap: 6, backgroundColor: pt.bg,
                   borderWidth: 2, borderColor: on ? t.primary : 'transparent' }}>
@@ -441,7 +482,7 @@ export function AppearanceCard() {
                   </View>
                 </View>
                 <Text numberOfLines={1} style={{ color: on ? t.text : t.muted, fontSize: 12, fontWeight: on ? '700' : '500' }}>{st.name.replace(' Design', '').replace('morphism', 'morph')}</Text>
-              </Pressable>
+              </Press>
             );
           })}
         </View>
@@ -453,7 +494,7 @@ export function AppearanceCard() {
           {[['Default', null] as [string, string | null], ...PRESETS].map(([name, p]) => {
             const on = pal === p;
             return (
-              <Pressable key={name} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${name} colours`}
+              <Press key={name} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${name} colours`}
                 onPress={() => save({ palette: p, ...(p ? {} : { bg: null }) }, { palette: p, ...(p ? {} : { bg_hue: null }) })}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, paddingHorizontal: 10, borderRadius: radius.pill,
                   borderWidth: 2, borderColor: on ? t.primary : 'transparent', ...(on ? inset(t) : raised(t, 2)) }}>
@@ -463,7 +504,7 @@ export function AppearanceCard() {
                   ))}
                 </View>
                 <Text style={{ color: t.text, fontSize: 13, fontWeight: on ? '700' : '500' }}>{name}</Text>
-              </Pressable>
+              </Press>
             );
           })}
         </View>
@@ -472,12 +513,12 @@ export function AppearanceCard() {
             {cols.map((c, i) => {
               const fg = lum(c) > 0.35 ? '#111111' : '#FFFFFF';
               return (
-                <Pressable key={i} accessibilityRole="tab" accessibilityState={{ selected: slot === i }} accessibilityLabel={`Edit ${SLOTS[i]}, ${SLOT_HINT[i]}: ${c}`} onPress={() => setSlot(i)}
+                <Press key={i} accessibilityRole="tab" accessibilityState={{ selected: slot === i }} accessibilityLabel={`Edit ${SLOTS[i]}, ${SLOT_HINT[i]}: ${c}`} onPress={() => setSlot(i)}
                   style={{ flex: [3, 2, 1.4][i], minHeight: 76, padding: 10, justifyContent: 'space-between', borderRadius: radius.md, backgroundColor: c,
                     borderWidth: slot === i ? 3 : 1, borderColor: slot === i ? t.text : t.border }}>
                   <Text numberOfLines={1} style={{ color: fg, fontSize: 13, fontWeight: '800' }}>{SLOTS[i]}</Text>
                   <Text numberOfLines={1} style={{ color: fg, fontSize: 11, opacity: 0.85 }}>{c.toUpperCase()}</Text>
-                </Pressable>
+                </Press>
               );
             })}
           </View>
@@ -506,10 +547,25 @@ function Backdrop() {
   const blob = (c: string, pos: ViewStyle, size: number): ViewStyle => ({ position: 'absolute', width: size, height: size, borderRadius: size / 2, backgroundColor: c,
     opacity: web ? (dk ? 0.4 : 0.6) : (dk ? 0.45 : 0.5), ...(web ? ({ filter: 'blur(70px)' } as object) : {}), ...pos });
   const fill = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as const;
+  // liquid: each field drifts and breathes on its own slow loop, so the glass over it is never quite still
+  const [drift] = useState(() => [0, 1, 2].map(() => new Animated.Value(0)));
+  useEffect(() => {
+    if (reduceMotion) return;
+    const loops = drift.map((v, i) => Animated.loop(Animated.sequence([
+      Animated.timing(v, { toValue: 1, duration: 9000 + i * 2500, easing: Easing.inOut(Easing.sin), useNativeDriver: useNative }),
+      Animated.timing(v, { toValue: 0, duration: 9000 + i * 2500, easing: Easing.inOut(Easing.sin), useNativeDriver: useNative }),
+    ])));
+    loops.forEach(l => l.start());
+    return () => loops.forEach(l => l.stop());
+  }, [drift]);
+  const move = (i: number, dx: number, dy: number) => ({ transform: [
+    { translateX: drift[i].interpolate({ inputRange: [0, 1], outputRange: [0, dx] }) },
+    { translateY: drift[i].interpolate({ inputRange: [0, 1], outputRange: [0, dy] }) },
+    { scale: drift[i].interpolate({ inputRange: [0, 1], outputRange: [1, 1.18] }) }] });
   const blobs = <>
-    <View style={blob(t.blobA, { top: -140, left: -120 }, 460)} />
-    <View style={blob(t.blobB, { top: '30%', right: -160 }, 500)} />
-    <View style={blob(t.blobC, { bottom: -180, left: '10%' }, 460)} />
+    <Animated.View style={[blob(t.blobA, { top: -140, left: -120 }, 460), move(0, 90, 70)]} />
+    <Animated.View style={[blob(t.blobB, { top: '30%', right: -160 }, 500), move(1, -110, 60)]} />
+    <Animated.View style={[blob(t.blobC, { bottom: -180, left: '10%' }, 460), move(2, 70, -90)]} />
   </>;
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={fill}>
@@ -542,9 +598,10 @@ export const amountText = (n: number) => n.toLocaleString('en-US', { minimumFrac
 export function Card({ children, style, onPress }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void }) {
   const t = useTheme();
   const base: ViewStyle = { backgroundColor: t.card, borderRadius: radius.lg, padding: 16, gap: 10, ...shadow(t) };
-  if (!onPress) return <View style={[base, style]}>{children}</View>;
+  const appear = useAppear();
+  if (!onPress) return <Animated.View style={[base, style, appear]}>{children}</Animated.View>;
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [base, { opacity: pressed ? 0.9 : 1 }, style]}>{children}</Pressable>
+    <Press accessibilityRole="button" onPress={onPress} style={({ pressed }) => [base, { opacity: pressed ? 0.9 : 1 }, style]}>{children}</Press>
   );
 }
 
@@ -578,13 +635,13 @@ export function Empty({ icon, title, hint }: { icon: IconName; title: string; hi
 export function Fab({ icon = 'add', onPress, label }: { icon?: IconName; onPress: () => void; label: string }) {
   const t = useTheme();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+    <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
       style={({ pressed }) => ({ position: 'absolute', right: 16, bottom: 16, height: 56, paddingHorizontal: 20, borderRadius: 16,
         backgroundColor: t.primary, flexDirection: 'row', alignItems: 'center', gap: 12, ...float(t),
         transform: [{ scale: pressed ? 0.96 : 1 }] })}>
       <Ionicons name={icon} size={24} color={t.primaryText} />
       <Text style={{ color: t.primaryText, fontWeight: '600', fontSize: 14 }}>{label}</Text>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -607,7 +664,7 @@ export function BottomSheet({ visible, onClose, children }: { visible: boolean; 
     <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
         <Animated.View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#0B152480', opacity: anim }}>
-          <Pressable accessibilityLabel="Close" onPress={onClose} style={{ flex: 1 }} />
+          <Press accessibilityLabel="Close" onPress={onClose} style={{ flex: 1 }} />
         </Animated.View>
         <Animated.View style={{ backgroundColor: t.container, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20, paddingBottom: 24 + insets.bottom, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center',
           overflow: 'hidden', ...(t.style === 'glass' && { borderWidth: 1, borderBottomWidth: 0, borderColor: t.glassEdge }),
@@ -631,7 +688,7 @@ export function Sheet({ visible, onClose, title, options }: {
     <BottomSheet visible={visible} onClose={onClose}>
           <Text style={{ color: t.text, fontSize: 18, fontWeight: '800', marginBottom: 8 }}>{title}</Text>
           {options.map(o => (
-            <Pressable key={o.label} accessibilityRole="button" onPress={() => { onClose(); o.onPress(); }}
+            <Press key={o.label} accessibilityRole="button" onPress={() => { onClose(); o.onPress(); }}
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, borderRadius: radius.md,
                 backgroundColor: pressed ? t.surface : 'transparent' })}>
               <Ionicons name={o.icon} size={24} color={o.color ?? t.primary} />
@@ -640,7 +697,7 @@ export function Sheet({ visible, onClose, title, options }: {
                 {o.hint ? <Text style={{ color: t.muted, fontSize: 13 }}>{o.hint}</Text> : null}
               </View>
               <Ionicons name="chevron-forward" size={18} color={t.faint} />
-            </Pressable>
+            </Press>
           ))}
     </BottomSheet>
   );
@@ -698,13 +755,13 @@ export function Chips<T extends string>({ options, value, onChange, label, scrol
         {options.map(o => {
           const on = o.id === value;
           return (
-            <Pressable key={o.id} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => onChange(on ? null : o.id)}
+            <Press key={o.id} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => onChange(on ? null : o.id)}
  
               style={({ pressed }) => ({ minHeight: 40, flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 14, borderRadius: radius.pill,
                 ...(on || pressed ? inset(t, 3) : raised(t, 3)) })}>
               {on ? <Ionicons name="checkmark" size={16} color={t.primary} /> : o.icon && <Ionicons name={o.icon} size={16} color={t.muted} />}
               <Text style={{ color: on ? t.primaryDark : t.text, fontWeight: on ? '700' : '500', fontSize: 13 }}>{o.name}</Text>
-            </Pressable>
+            </Press>
           );
         })}
       </Wrap>
@@ -731,14 +788,14 @@ function ToastView({ toast, onClose }: { toast: Toast; onClose: () => void }) {
   return (
     <Animated.View style={{ position: 'absolute', top: insets.top + 10, left: 16, right: 16, zIndex: 1000, alignItems: 'center', opacity: anim,
       transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) }] }}>
-      <Pressable accessibilityRole="alert" accessibilityLiveRegion="assertive" onPress={onClose}
+      <Press accessibilityRole="alert" accessibilityLiveRegion="assertive" onPress={onClose}
         style={{ width: '100%', maxWidth: 520, flexDirection: 'row', gap: 10, alignItems: 'center', padding: 14, borderRadius: radius.md, backgroundColor: toast.error ? t.danger : t.text, ...float(t) }}>
         <Ionicons name={toast.error ? 'alert-circle' : 'checkmark-circle'} size={20} color={t.bg} />
         <View style={{ flex: 1 }}>
           <Text style={{ color: t.bg, fontWeight: '700' }}>{toast.title}</Text>
           {toast.message ? <Text style={{ color: t.bg, fontSize: 13 }}>{toast.message}</Text> : null}
         </View>
-      </Pressable>
+      </Press>
     </Animated.View>
   );
 }

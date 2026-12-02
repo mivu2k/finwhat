@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FlatList, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { FlatList, Text, View, useWindowDimensions } from 'react-native';
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { ReportsCard } from '../../components/ReportsCard';
 import { BudgetRow, type Budget } from '../workspace/[id]/budgets';
 import { api, type ItemStatus } from '../../lib/api';
 import { ITEM_LABEL } from '../../components/LineItems';
 import { useT } from '../../lib/i18n';
-import { DateField, Skeleton, Bars, Card, Chips, H, Screen, SectionLabel, StatusPill, STATUS_COLOR, money, radius, useTheme } from '../../lib/ui';
+import { Press, DateField, Skeleton, Bars, Card, Chips, H, Screen, SectionLabel, StatusPill, STATUS_COLOR, money, radius, useTheme } from '../../lib/ui';
 import type { Status } from '../../lib/workflow';
 
 type WS = { id: string; name: string; channels: { id: string; name: string }[] };
@@ -142,7 +142,7 @@ export default function Dashboard() {
                 <Chips scroll value={itemFilter} onChange={v => setItemFilter((v ?? 'all') as typeof itemFilter)}
                   options={(['all', 'pending', 'needs_info', 'approved', 'rejected'] as const).map(k => ({ id: k, name: `${k === 'all' ? 'All' : ITEM_LABEL[k]} · ${k === 'all' ? items.length : items.filter(i => i.status === k).length}` }))} />
                 {items.filter(i => itemFilter === 'all' || i.status === itemFilter).slice(0, 25).map(i => (
-                  <Pressable key={i.item_id} accessibilityRole="link" onPress={() => router.push(`/thread/${i.thread_id}?item=${i.item_id}`)}
+                  <Press key={i.item_id} accessibilityRole="link" onPress={() => router.push(`/thread/${i.thread_id}?item=${i.item_id}`)}
                     accessibilityLabel={`${i.description}, ${money(i.amount, i.currency)}, ${ITEM_LABEL[i.status]}, on ${i.expense}`}
                     style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderTopWidth: 1, borderColor: t.border, opacity: pressed ? 0.7 : 1 })}>
                     <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -153,7 +153,7 @@ export default function Dashboard() {
                       <Text style={{ color: t.text, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{money(i.amount, i.currency)}</Text>
                       <Text style={{ color: t.muted, fontSize: 12 }}>{ITEM_LABEL[i.status]}</Text>
                     </View>
-                  </Pressable>
+                  </Press>
                 ))}
               </Card>
             )}
@@ -161,14 +161,14 @@ export default function Dashboard() {
           </View>
         }
         renderItem={({ item }) => (
-          <Pressable accessibilityRole="link" onPress={() => router.push(`/thread/${item.thread_id}`)}
+          <Press accessibilityRole="link" onPress={() => router.push(`/thread/${item.thread_id}`)}
             style={({ pressed }) => ({ borderRadius: radius.md, padding: 12, gap: 4, borderWidth: 1, borderColor: t.border, borderLeftWidth: 4, borderLeftColor: STATUS_COLOR[item.status], backgroundColor: pressed ? t.surface : t.card })}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <Text style={{ color: t.text, fontWeight: '800', fontSize: 15, fontVariant: ['tabular-nums'] }}>{money(item.amount, item.currency)}</Text>
               <StatusPill status={item.status} small />
             </View>
             <Text style={{ color: t.muted, fontSize: 12 }} numberOfLines={2}>{[item.entry_date, `#${item.channel?.name}`, item.category?.name, item.payer?.full_name].filter(Boolean).join(' · ')}</Text>
-          </Pressable>
+          </Press>
         )}
         ListEmptyComponent={<Text style={{ color: t.muted }}>—</Text>}
       />

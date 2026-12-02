@@ -1,10 +1,10 @@
 // Line items as their own threads: a roll-up of decisions, a status per item, and a sheet per item
 // with its chat and the approver's approve / reject / ask buttons.
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errMsg, uuid, type ItemStatus, type LineItem, type Message, type Thread } from '../lib/api';
-import { Alert, BottomSheet, Button, Field, amountText, ago, mix, money, radius, useIsDark, useTheme } from '../lib/ui';
+import { Press, Alert, BottomSheet, Button, Field, amountText, ago, mix, money, radius, useIsDark, useTheme } from '../lib/ui';
 
 export const ITEM_LABEL: Record<ItemStatus, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', needs_info: 'Needs info' };
 const ITEM_COLOR: Record<ItemStatus, string> = { pending: '#64748B', approved: '#059669', rejected: '#E11D48', needs_info: '#EA580C' };
@@ -92,7 +92,7 @@ export function LineItems({ thread, msgs, canDecide: canDecideAny, canChat, canS
       {items.map((i, n) => {
         const count = msgs.filter(m => m.item_id && m.item_id === i.id).length;
         return (
-          <Pressable key={i.id ?? n} disabled={!hasIds} onPress={() => { setOpen(i.id!); setText(''); setParts(null); }} accessibilityRole="button"
+          <Press key={i.id ?? n} disabled={!hasIds} onPress={() => { setOpen(i.id!); setText(''); setParts(null); }} accessibilityRole="button"
             accessibilityLabel={`${i.description}, ${money(i.qty * i.amount, thread.currency)}, ${ITEM_LABEL[statusOf(i)]}`}
             style={({ pressed }) => ({ flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: t.card, borderRadius: radius.sm, padding: 10, minHeight: 52, opacity: pressed ? 0.8 : 1 })}>
             <View style={{ flex: 1, gap: 4 }}>
@@ -109,7 +109,7 @@ export function LineItems({ thread, msgs, canDecide: canDecideAny, canChat, canS
             </View>
             <Text style={{ color: t.text, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{money(i.qty * i.amount, thread.currency)}</Text>
             {hasIds && <Ionicons name="chevron-forward" size={16} color={t.faint} />}
-          </Pressable>
+          </Press>
         );
       })}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: 8, borderTopWidth: 1, borderColor: t.border }}>

@@ -1,11 +1,11 @@
 // Spreadsheet entry: one row = one expense or advance. Save creates every filled row as its own thread.
 import { useCallback, useState } from 'react';
-import { Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { Platform, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { api, errMsg, send, uuid } from '../lib/api';
 import type { Role } from '../lib/workflow';
-import { Alert, BottomSheet, Button, DateField, Sheet, amountText, inset, radius, raised, useTheme, type IconName } from '../lib/ui';
+import { Press, Alert, BottomSheet, Button, DateField, Sheet, amountText, inset, radius, raised, useTheme, type IconName } from '../lib/ui';
 
 type Row = { key: string; kind: 'expense' | 'advance'; date: string; title: string; vendor: string; category_id: string | null; amount: string; method: string | null };
 const METHODS: [string, string][] = [['cash', 'Cash'], ['bank_transfer', 'Bank'], ['card', 'Card'], ['wallet', 'Wallet']];
@@ -54,12 +54,12 @@ export function ExpenseSheet({ channelId, workspaceId, currency, onDone, role, u
   const web = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null;
   const dayName = (d: string) => (d === today() ? 'Today' : new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }));
   const chip = (label: string, icon: IconName, onPress: () => void, a11y: string, on = false) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={a11y} onPress={onPress}
+    <Press accessibilityRole="button" accessibilityLabel={a11y} onPress={onPress}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 34, paddingHorizontal: 10, borderRadius: radius.pill,
         ...(pressed ? inset(t, 3) : raised(t, 3)), ...(on && { backgroundColor: t.warnSoft }) })}>
       <Ionicons name={icon} size={13} color={on ? t.warn : t.muted} />
       <Text style={{ color: on ? t.warn : t.text, fontSize: 12, fontWeight: '600' }}>{label}</Text>
-    </Pressable>
+    </Press>
   );
   const pickRow = rows.find(r => r.key === pick?.key);
   const options: { label: string; value: string | null }[] = pick?.col === 'method' ? [{ label: 'Not set', value: null }, ...METHODS.map(([value, label]) => ({ label, value }))]
@@ -80,10 +80,10 @@ export function ExpenseSheet({ channelId, workspaceId, currency, onDone, role, u
                   placeholderTextColor={t.faint} accessibilityLabel={`Expense ${n + 1}: amount`}
                   style={[{ width: 110, textAlign: 'right', color: p === 'amount' ? t.danger : t.text, fontSize: 16, fontWeight: '600', paddingVertical: 10, fontVariant: ['tabular-nums'] }, web]} />
                 {filled(r) && (
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Remove expense ${n + 1}`} hitSlop={8} onPress={() => setRows(rs => rs.filter(x => x.key !== r.key))}
+                  <Press accessibilityRole="button" accessibilityLabel={`Remove expense ${n + 1}`} hitSlop={8} onPress={() => setRows(rs => rs.filter(x => x.key !== r.key))}
                     style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
                     <Ionicons name="close" size={18} color={t.faint} />
-                  </Pressable>
+                  </Press>
                 )}
               </View>
               {filled(r) && (

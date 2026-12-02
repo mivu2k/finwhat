@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, Text, View } from 'react-native';
+import { Animated, Easing, Platform, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { ExpoSpeechRecognitionModule as Speech, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { MODE, errMsg, send, uploadFile, uuid } from '../../../lib/api';
 import { useT } from '../../../lib/i18n';
-import { Alert, Button, Screen, useTheme } from '../../../lib/ui';
+import { Press, Alert, Button, Screen, useTheme } from '../../../lib/ui';
 
 /** Record a voice note → Draft thread with the audio; server transcribes; "Convert to form" extracts fields. */
 export default function Voice() {
@@ -98,12 +98,12 @@ export default function Voice() {
         </Text>
         <View style={{ width: 240, height: 240, alignItems: 'center', justifyContent: 'center' }}>
           {rec && <><Animated.View style={ring(0)} /><Animated.View style={ring(0.1)} /></>}
-          <Pressable accessibilityRole="button" accessibilityLabel={rec ? tr('Stop & send') : tr('Start recording')} disabled={busy}
+          <Press accessibilityRole="button" accessibilityLabel={rec ? tr('Stop & send') : tr('Start recording')} disabled={busy}
             onPress={rec ? stopAndSend : start}
             style={({ pressed }) => ({ width: 132, height: 132, borderRadius: 66, backgroundColor: rec ? t.danger : t.primary,
               alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? 0.95 : 1 }] })}>
             <Ionicons name={rec ? 'stop' : 'mic'} size={56} color="#fff" />
-          </Pressable>
+          </Press>
         </View>
         <Text style={{ color: rec ? t.danger : t.faint, fontSize: 40, fontWeight: '300', fontVariant: ['tabular-nums'] }} accessibilityLabel={`${secs} seconds`}>
           {String(Math.floor(secs / 60)).padStart(2, '0')}:{String(secs % 60).padStart(2, '0')}

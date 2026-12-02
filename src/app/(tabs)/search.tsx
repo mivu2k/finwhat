@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FlatList, Pressable, Text, View } from 'react-native';
+import { FlatList, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { api, errMsg, type Thread } from '../../lib/api';
 import { useT } from '../../lib/i18n';
 import { LABEL, type Status } from '../../lib/workflow';
-import { Skeleton, Alert, Button, Chips, Empty, Field, Screen, confirmAsync, useTheme, type IconName } from '../../lib/ui';
+import { Press, Skeleton, Alert, Button, Chips, Empty, Field, Screen, confirmAsync, useTheme, type IconName } from '../../lib/ui';
 import { Ionicons } from '@expo/vector-icons';
 import { ThreadRow } from '../../components/ThreadRow';
 
@@ -65,9 +65,9 @@ export default function Search() {
           <View style={{ gap: 10, marginBottom: 12 }}>
             <Field icon="search" placeholder={tr('Search vendors, notes, transcripts')} value={q} onChangeText={setQ} />
             <Chips scroll options={VIEWS.map(([id, name, icon]) => ({ id, name: tr(name), icon: icon as IconName }))} value={view} onChange={setView} />
-            <Pressable accessibilityRole="button" onPress={() => setMore(!more)} hitSlop={8}>
+            <Press accessibilityRole="button" onPress={() => setMore(!more)} hitSlop={8}>
               <Text style={{ color: t.primary, fontWeight: '700' }}>{more ? '−' : '+'} Filters</Text>
-            </Pressable>
+            </Press>
             {more && (
               <View style={{ gap: 8 }}>
                 <Chips options={(Object.keys(LABEL) as Status[]).map(s => ({ id: s, name: tr(LABEL[s]) }))} value={status} onChange={setStatus} />
@@ -85,10 +85,10 @@ export default function Search() {
         }
         renderItem={({ item }) => !selecting ? <ThreadRow item={item} showChannel /> : (
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected.includes(item.id) }} accessibilityLabel={`Select ${item.title ?? item.vendor ?? 'expense'}`}
+            <Press accessibilityRole="checkbox" accessibilityState={{ checked: selected.includes(item.id) }} accessibilityLabel={`Select ${item.title ?? item.vendor ?? 'expense'}`}
               onPress={() => toggle(item.id)} style={{ width: 48, minHeight: 64, alignItems: 'center', justifyContent: 'center' }}>
               <Ionicons name={selected.includes(item.id) ? 'checkbox' : 'square-outline'} size={24} color={selected.includes(item.id) ? t.primary : t.muted} />
-            </Pressable>
+            </Press>
             <View style={{ flex: 1 }}><ThreadRow item={item} showChannel /></View>
           </View>
         )}

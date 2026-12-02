@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { FlatList, Image, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
@@ -14,7 +14,7 @@ import { useUserId } from '../../lib/auth';
 import { useChannel } from '../../lib/useChannel';
 import { useT } from '../../lib/i18n';
 import { ExpenseForm, type FormValues } from '../../components/ExpenseForm';
-import { IconButton, BottomSheet, Empty, Skeleton, Alert, Avatar, DateField, Button, Chips, Field, OutboxBanner, STATUS_COLOR, StatusPill, money, okToSubmit, confirmAsync, radius, shadow, useTheme, ago,
+import { Press, IconButton, BottomSheet, Empty, Skeleton, Alert, Avatar, DateField, Button, Chips, Field, OutboxBanner, STATUS_COLOR, StatusPill, money, okToSubmit, confirmAsync, radius, shadow, useTheme, ago,
   Screen, type IconName } from '../../lib/ui';
 import { LABEL, allowedTransitions, canComment, canEditFields, isApprover, type Status } from '../../lib/workflow';
 
@@ -288,20 +288,20 @@ export default function ThreadScreen() {
                 </View>
               );
               if (m.type === 'image' && url) return (
-                <Pressable key={m.id} accessibilityRole="imagebutton" accessibilityLabel={`Open receipt ${m.body ?? ''}`} onPress={() => setViewing(url)}>
+                <Press key={m.id} accessibilityRole="imagebutton" accessibilityLabel={`Open receipt ${m.body ?? ''}`} onPress={() => setViewing(url)}>
                   <Image source={{ uri: url }} style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: radius.md, backgroundColor: t.surface }} resizeMode="cover" />
-                </Pressable>
+                </Press>
               );
               if (m.type === 'voice' && url) return (
                 <View key={m.id} style={{ backgroundColor: t.surface, borderRadius: radius.md, padding: 10 }}><VoicePlayer url={url} mine={false} /></View>
               );
               return url ? (
-                <Pressable key={m.id} accessibilityRole="link" onPress={() => openFile(url, m.attachment?.mime ?? 'application/pdf', m.body ?? 'attachment.pdf')}
+                <Press key={m.id} accessibilityRole="link" onPress={() => openFile(url, m.attachment?.mime ?? 'application/pdf', m.body ?? 'attachment.pdf')}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: t.surface, padding: 12, borderRadius: radius.md, minHeight: 48 }}>
                   <Ionicons name="document-text" size={24} color={t.danger} />
                   <Text style={{ color: t.text, fontWeight: '600', flex: 1 }} numberOfLines={1}>{m.body}</Text>
                   <Ionicons name="open-outline" size={18} color={t.muted} />
-                </Pressable>
+                </Press>
               ) : null;
             })}
           </View>
@@ -397,11 +397,11 @@ export default function ThreadScreen() {
           {m && <View style={{ backgroundColor: t.primary, borderRadius: radius.md, padding: 12 }}><Text style={{ color: t.primaryText }} numberOfLines={3}>{m.body}</Text></View>}
           <Text style={{ color: t.text, fontWeight: '700' }}>React</Text>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            {REACTIONS.map(e => <Pressable key={e} onPress={() => m && react(m, e)} accessibilityLabel={`React ${e}`} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 26 }}>{e}</Text></Pressable>)}
+            {REACTIONS.map(e => <Press key={e} onPress={() => m && react(m, e)} accessibilityLabel={`React ${e}`} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 26 }}>{e}</Text></Press>)}
           </View>
-          <Pressable accessibilityRole="button" onPress={() => { if (m) setReplyTo(m); setPicked(null); }} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 48 }}>
+          <Press accessibilityRole="button" onPress={() => { if (m) setReplyTo(m); setPicked(null); }} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 48 }}>
             <Text style={{ color: t.text, fontSize: 15 }}>{tr('Reply')}</Text><Ionicons name="arrow-undo-outline" size={20} color={t.text} />
-          </Pressable>
+          </Press>
         </BottomSheet>); })()}
       <Stack.Screen options={{ headerTitle: () => (
         <View>
@@ -469,33 +469,33 @@ export default function ThreadScreen() {
                     </View>
                   )}
                   {m.type === 'image' && url ? (
-                    <Pressable accessibilityRole="imagebutton" accessibilityLabel={`Open image ${m.body}`} onPress={() => setViewing(url)}>
+                    <Press accessibilityRole="imagebutton" accessibilityLabel={`Open image ${m.body}`} onPress={() => setViewing(url)}>
                       <Image source={{ uri: url }} style={{ width: 240, height: 240, borderRadius: 14 }} resizeMode="cover" />
-                    </Pressable>
+                    </Press>
                   ) : m.type === 'voice' && url ? <VoicePlayer url={url} mine={mine} />
                     : m.type === 'file' && url ? (
-                    <Pressable accessibilityRole="link" onPress={() => openFile(url, m.attachment?.mime ?? 'application/pdf', m.body ?? 'attachment.pdf')}
+                    <Press accessibilityRole="link" onPress={() => openFile(url, m.attachment?.mime ?? 'application/pdf', m.body ?? 'attachment.pdf')}
                       style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: t.surface, padding: 10, borderRadius: 12 }}>
                       <Ionicons name="document" size={26} color={t.danger} />
                       <Text style={{ color: t.text, fontWeight: '600', flexShrink: 1 }} numberOfLines={1}>{m.body}</Text>
-                    </Pressable>
+                    </Press>
                   ) : <MentionText body={m.body ?? ''} style={{ color: t.text, fontSize: 15, lineHeight: 22 }} />}
                 </View>
                   <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                     {Object.entries(m.reactions ?? {}).map(([e, users]) => (
-                      <Pressable key={e} onPress={() => canComment(role) && react(m, e)} accessibilityLabel={`${e} ${users.length}`}
+                      <Press key={e} onPress={() => canComment(role) && react(m, e)} accessibilityLabel={`${e} ${users.length}`}
                         style={{ backgroundColor: users.includes(uid) ? t.primarySoft : t.card, borderRadius: radius.pill, paddingHorizontal: 7, paddingVertical: 2,
                           borderWidth: 1, borderColor: t.border }}>
                         <Text style={{ fontSize: 12, color: t.text }}>{e} {users.length}</Text>
-                      </Pressable>
+                      </Press>
                     ))}
                     {canComment(role) && <>
-                      <Pressable accessibilityRole="button" accessibilityLabel="Add reaction" onPress={() => setPicked(picked === m.id ? null : m.id)}
-                        hitSlop={8} style={{ minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="happy-outline" size={20} color={t.muted} /></Pressable>
-                      <Pressable accessibilityRole="button" onPress={() => setReplyTo(m)} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 8 }}>
+                      <Press accessibilityRole="button" accessibilityLabel="Add reaction" onPress={() => setPicked(picked === m.id ? null : m.id)}
+                        hitSlop={8} style={{ minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="happy-outline" size={20} color={t.muted} /></Press>
+                      <Press accessibilityRole="button" onPress={() => setReplyTo(m)} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 8 }}>
                         <Ionicons name="arrow-undo-outline" size={16} color={t.primary} />
                         <Text style={{ color: t.primary, fontWeight: '700', fontSize: 13 }}>{tr('Reply')}</Text>
-                      </Pressable>
+                      </Press>
                     </>}
                   </View>
                 </View>

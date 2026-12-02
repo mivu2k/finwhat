@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react';
-import { Pressable, SectionList, Text, View } from 'react-native';
+import { SectionList, Text, View } from 'react-native';
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, errMsg } from '../../lib/api';
 import { useT } from '../../lib/i18n';
-import { Alert, Avatar, BottomSheet, Button, Chips, Empty, Field, HeroPanel, IconButton, Screen, SectionTitle, Sheet, Skeleton, StatusPill, ago, money, radius, shadow, useTheme } from '../../lib/ui';
+import { Press, Alert, Avatar, BottomSheet, Button, Chips, Empty, Field, HeroPanel, IconButton, Screen, SectionTitle, Sheet, Skeleton, StatusPill, ago, money, radius, shadow, useTheme } from '../../lib/ui';
 import type { Status } from '../../lib/workflow';
 
 type Ch = { parent_id?: string | null; id: string; workspace_id: string; name: string; approval_required: boolean; role: string; pending_count: number; unpaid_count: number;
@@ -75,19 +75,19 @@ export default function Channels() {
         ListHeaderComponent={
           <View style={{ paddingHorizontal: 16, gap: 14 }}>
             <HeroPanel>
-              <Pressable accessibilityRole="link" disabled={!waiting} onPress={() => router.push('/search')} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Press accessibilityRole="link" disabled={!waiting} onPress={() => router.push('/search')} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={{ color: t.text, fontSize: 13, fontWeight: '600', opacity: 0.9 }}>{waiting ? 'Waiting for your approval' : 'Nothing waiting for you'}</Text>
                   <Text style={{ color: t.text, fontSize: 30, fontWeight: '800', letterSpacing: -0.5 }}>{waiting} {waiting === 1 ? 'expense' : 'expenses'}</Text>
                 </View>
                 {waiting > 0 && <Ionicons name="chevron-forward-circle" size={30} color={t.primary} />}
-              </Pressable>
-              <Pressable accessibilityRole="search" accessibilityLabel="Search expenses" onPress={() => router.push('/search')}
+              </Press>
+              <Press accessibilityRole="search" accessibilityLabel="Search expenses" onPress={() => router.push('/search')}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: t.card, borderRadius: radius.md, paddingHorizontal: 14, height: 48 }}>
                 <Ionicons name="search" size={20} color={t.muted} />
                 <Text style={{ color: t.faint, flex: 1 }} numberOfLines={1}>Search vendors, notes, transcripts…</Text>
                 <Ionicons name="options-outline" size={20} color={t.primary} />
-              </Pressable>
+              </Press>
             </HeroPanel>
             <Chips value={filter} onChange={f => setFilter(f ?? 'all')} options={[{ id: 'all', name: 'All' },
               { id: 'pending', name: `Pending (${all.reduce((n, c) => n + Number(c.pending_count || 0), 0)})` }, { id: 'unpaid', name: `Unpaid (${all.reduce((n, c) => n + Number(c.unpaid_count || 0), 0)})` }]} />
@@ -99,7 +99,7 @@ export default function Channels() {
           </View>
         )}
         renderItem={({ item }) => (
-          <Pressable accessibilityRole="link" accessibilityLabel={`Open channel ${item.name}`} onPress={() => router.push(`/channel/${item.id}`)}
+          <Press accessibilityRole="link" accessibilityLabel={`Open channel ${item.name}`} onPress={() => router.push(`/channel/${item.id}`)}
             style={({ pressed }) => ({ flexDirection: 'row', gap: 14, alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12,
               marginHorizontal: 16, marginLeft: item.parent_id ? 40 : 16, marginBottom: 8, borderRadius: radius.lg, ...shadow(t), backgroundColor: pressed ? t.surface : t.card })}>
             <Avatar name={item.name} size={item.parent_id ? 40 : 52} />
@@ -119,7 +119,7 @@ export default function Channels() {
                 ) : item.last ? <StatusPill status={item.last.status} small /> : null}
               </View>
             </View>
-          </Pressable>
+          </Press>
         )}
         ListEmptyComponent={loaded ? (
           <View style={{ gap: 16, paddingHorizontal: 20 }}>

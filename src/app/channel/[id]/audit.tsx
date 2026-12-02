@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { FlatList, Pressable, Text, View } from 'react-native';
+import { FlatList, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../../lib/api';
-import { Avatar, Screen, ago, money, useTheme } from '../../../lib/ui';
+import { Press, Avatar, Screen, ago, money, useTheme } from '../../../lib/ui';
 import { LABEL, type Status } from '../../../lib/workflow';
 
 type Row = { id: number; table_name: string; row_id: string; action: string; old_row: any; new_row: any; at: string; actor: string | null };
@@ -39,7 +39,7 @@ export default function Audit() {
           const { what, lines } = describe(r);
           const linked = r.table_name === 'threads';
           return (
-            <Pressable accessibilityRole={linked ? 'link' : undefined} disabled={!linked} onPress={() => router.push(`/thread/${r.row_id}`)}
+            <Press accessibilityRole={linked ? 'link' : undefined} disabled={!linked} onPress={() => router.push(`/thread/${r.row_id}`)}
               style={({ pressed }) => ({ backgroundColor: pressed ? t.surface : t.card, borderRadius: 14, padding: 14, gap: 6, borderWidth: 1, borderColor: t.border,
                 flexDirection: 'row' })}>
               <Avatar name={r.actor ?? 'System'} size={34} />
@@ -50,7 +50,7 @@ export default function Audit() {
                 </Text>
                 {lines.map(line => <Text key={line} style={{ color: t.muted, fontSize: 13 }}>{line}</Text>)}
               </View>
-            </Pressable>
+            </Press>
           );
         }}
         ListEmptyComponent={<Text style={{ color: t.muted }}>No changes recorded yet.</Text>}

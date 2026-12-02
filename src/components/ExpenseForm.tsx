@@ -1,10 +1,10 @@
 import { useCallback, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
-import { Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { Platform, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { api, type Field as AiField, type Thread } from '../lib/api';
 import { useT } from '../lib/i18n';
-import { amountText, BottomSheet, Button, DateField, Field, Sheet, inset, radius, raised, useTheme, type IconName } from '../lib/ui';
+import { Press, amountText, BottomSheet, Button, DateField, Field, Sheet, inset, radius, raised, useTheme, type IconName } from '../lib/ui';
 
 export type FormValues = Pick<Thread, 'title' | 'amount' | 'currency' | 'expense_date' | 'category_id' | 'vendor'
   | 'payment_method' | 'tag' | 'notes' | 'due_date' | 'fx_rate' | 'line_items'>;
@@ -79,13 +79,13 @@ export function ExpenseForm({ workspaceId, baseCurrency, initial, confidence, su
   const web = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null;
 
   const chip = (icon: IconName, label: string, onPress: () => void, warn = false) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+    <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: radius.pill,
         ...(pressed ? inset(t, 3) : raised(t, 3)), borderWidth: warn ? 1.5 : 0, borderColor: t.warn })}>
       <Ionicons name={icon} size={15} color={t.muted} />
       <Text style={{ color: t.text, fontSize: 13, fontWeight: '600' }}>{label}</Text>
       <Ionicons name="chevron-down" size={13} color={t.faint} />
-    </Pressable>
+    </Press>
   );
   const catName = cats.find(c => c.id === v.category_id)?.name;
   const method = METHODS.find(m => m[0] === v.payment_method);
@@ -117,15 +117,15 @@ export function ExpenseForm({ workspaceId, baseCurrency, initial, confidence, su
               onSubmitEditing={() => { if (!advance && n === lines.length - 1 && l.amount) setLines(ls => [...ls, blank()]); }}
               style={[{ width: 110, textAlign: 'right', color: t.text, fontSize: 16, fontWeight: '600', paddingVertical: 12, fontVariant: ['tabular-nums'] }, web]} />
             {lines.length > 1 && (
-              <Pressable accessibilityRole="button" accessibilityLabel={`Remove line ${n + 1}`} hitSlop={8} onPress={() => setLines(ls => ls.filter(x => x.key !== l.key))}
+              <Press accessibilityRole="button" accessibilityLabel={`Remove line ${n + 1}`} hitSlop={8} onPress={() => setLines(ls => ls.filter(x => x.key !== l.key))}
                 style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
                 <Ionicons name="close" size={18} color={t.faint} />
-              </Pressable>
+              </Press>
             )}
           </View>
           {lines.length > 1 && !advance && (
             // each line is approved (and routed) on its own, so each can have its own category
-            <Pressable accessibilityRole="button" accessibilityLabel={`Line ${n + 1} category: ${cats.find(c => c.id === l.category_id)?.name ?? 'same as the claim'}`}
+            <Press accessibilityRole="button" accessibilityLabel={`Line ${n + 1} category: ${cats.find(c => c.id === l.category_id)?.name ?? 'same as the claim'}`}
               onPress={() => setCatLine(l.key)} hitSlop={6}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: -8, marginBottom: 8, minHeight: 24 }}>
               <Ionicons name="pricetag-outline" size={12} color={l.category_id ? t.primary : t.faint} />
@@ -133,24 +133,24 @@ export function ExpenseForm({ workspaceId, baseCurrency, initial, confidence, su
                 {cats.find(c => c.id === l.category_id)?.name ?? 'Category'}
               </Text>
               <Ionicons name="chevron-down" size={11} color={l.category_id ? t.primary : t.faint} />
-            </Pressable>
+            </Press>
           )}
           </View>
         ))}
         {!advance && (
-          <Pressable accessibilityRole="button" onPress={() => setLines(ls => [...ls, blank()])}
+          <Press accessibilityRole="button" onPress={() => setLines(ls => [...ls, blank()])}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, minHeight: 44, alignSelf: 'flex-start' }}>
             <Ionicons name="add" size={18} color={t.primary} />
             <Text style={{ color: t.primary, fontWeight: '600' }}>Add line</Text>
-          </Pressable>
+          </Press>
         )}
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, margin: 8, borderRadius: 12, ...inset(t, 3), gap: 6 }}>
           <Text style={{ flex: 1, color: t.text, fontWeight: '700', fontSize: 15 }}>{filled.length > 1 ? `Total · ${filled.length} lines` : 'Total'}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Currency ${v.currency}, change`} onPress={() => setSheet('currency')} hitSlop={8}
+          <Press accessibilityRole="button" accessibilityLabel={`Currency ${v.currency}, change`} onPress={() => setSheet('currency')} hitSlop={8}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
             <Text style={{ color: t.primary, fontWeight: '700', fontSize: 15 }}>{v.currency}</Text>
             <Ionicons name="chevron-down" size={13} color={t.primary} />
-          </Pressable>
+          </Press>
           <Text style={{ color: t.text, fontWeight: '800', fontSize: 22, fontVariant: ['tabular-nums'] }}>{amountText(total)}</Text>
         </View>
       </View>
@@ -172,10 +172,10 @@ export function ExpenseForm({ workspaceId, baseCurrency, initial, confidence, su
         {!advance && <Field icon="folder-outline" label={tr('Project / cost-center tag')} placeholder="Optional" value={v.tag} onChangeText={set('tag')} />}
         {!advance && <DateField optional label={tr('Due date (optional)')} value={v.due_date} onChangeText={set('due_date')} />}
       </> : (
-        <Pressable accessibilityRole="button" onPress={() => setMore(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, alignSelf: 'flex-start' }}>
+        <Press accessibilityRole="button" onPress={() => setMore(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, alignSelf: 'flex-start' }}>
           <Ionicons name="add-circle-outline" size={18} color={t.primary} />
           <Text style={{ color: t.primary, fontWeight: '600' }}>Add a note{advance ? '' : ', project tag or due date'}</Text>
-        </Pressable>
+        </Press>
       )}
 
       <View style={{ gap: 10 }}>

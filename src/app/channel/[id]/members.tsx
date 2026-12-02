@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Share, FlatList, Pressable, Text, View } from 'react-native';
+import { Share, FlatList, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { MODE, api, errMsg, type Member } from '../../../lib/api';
@@ -7,7 +7,7 @@ import { useUserId } from '../../../lib/auth';
 import { isApprover } from '../../../lib/workflow';
 import { useChannel } from '../../../lib/useChannel';
 import { useT } from '../../../lib/i18n';
-import { Avatar, Chips, DateField, confirmAsync, Alert, Button, Field, Screen, useTheme } from '../../../lib/ui';
+import { Press, Avatar, Chips, DateField, confirmAsync, Alert, Button, Field, Screen, useTheme } from '../../../lib/ui';
 import type { Role } from '../../../lib/workflow';
 
 const ROLES: Role[] = ['owner', 'approver', 'member', 'viewer'];
@@ -72,11 +72,11 @@ export default function Members() {
   const RolePicker = ({ value, onChange }: { value: Role; onChange: (r: Role) => void }) => (
     <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
       {ROLES.map(r => (
-        <Pressable key={r} accessibilityRole="radio" accessibilityState={{ checked: r === value }} onPress={() => onChange(r)}
+        <Press key={r} accessibilityRole="radio" accessibilityState={{ checked: r === value }} onPress={() => onChange(r)}
           style={{ minHeight: 38, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 19,
             backgroundColor: r === value ? t.text : t.surface }}>
           <Text style={{ color: r === value ? t.card : t.text, fontSize: 13, fontWeight: '600' }}>{cap(r)}</Text>
-        </Pressable>
+        </Press>
       ))}
     </View>
   );
@@ -123,11 +123,11 @@ export default function Members() {
                 <Text style={{ color: t.muted, fontSize: 13 }}>{item.profile?.email}</Text>
               </View>
               {isOwner && (
-                <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${item.profile?.full_name ?? 'member'}`} hitSlop={8}
+                <Press accessibilityRole="button" accessibilityLabel={`Remove ${item.profile?.full_name ?? 'member'}`} hitSlop={8}
                   onPress={() => remove(item.user_id, item.profile?.full_name ?? item.profile?.email ?? 'this member')}
                   style={{ minHeight: 40, paddingHorizontal: 8, justifyContent: 'center' }}>
                   <Text style={{ color: t.danger, fontWeight: '600' }}>{tr('Remove')}</Text>
-                </Pressable>
+                </Press>
               )}
             </View>
             {isOwner ? (
@@ -143,11 +143,11 @@ export default function Members() {
                           const chosen = scopes.filter(x => x.user_id === item.user_id).map(x => x.can_see);
                           const on = chosen.includes(o.user_id);
                           return (
-                            <Pressable key={o.user_id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => setScope(item.user_id, 'selected', on ? chosen.filter(u => u !== o.user_id) : [...chosen, o.user_id])}
+                            <Press key={o.user_id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => setScope(item.user_id, 'selected', on ? chosen.filter(u => u !== o.user_id) : [...chosen, o.user_id])}
                               style={{ minHeight: 38, paddingHorizontal: 12, borderRadius: 10, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: on ? t.primarySoft : t.surface }}>
                               <Ionicons name={on ? 'checkbox' : 'square-outline'} size={16} color={on ? t.primaryDark : t.muted} />
                               <Text style={{ color: on ? t.primaryDark : t.text, fontSize: 13, fontWeight: '600' }}>{o.profile?.full_name ?? o.profile?.email}</Text>
-                            </Pressable>
+                            </Press>
                           );
                         })}
                       </View>
