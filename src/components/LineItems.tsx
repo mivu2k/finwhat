@@ -4,16 +4,16 @@ import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errMsg, uuid, type ItemStatus, type LineItem, type Message, type Thread } from '../lib/api';
-import { Alert, BottomSheet, Button, Field, amountText, ago, money, radius, useTheme } from '../lib/ui';
+import { Alert, BottomSheet, Button, Field, amountText, ago, mix, money, radius, useIsDark, useTheme } from '../lib/ui';
 
 export const ITEM_LABEL: Record<ItemStatus, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', needs_info: 'Needs info' };
 const ITEM_COLOR: Record<ItemStatus, string> = { pending: '#64748B', approved: '#059669', rejected: '#E11D48', needs_info: '#EA580C' };
 const statusOf = (i: LineItem): ItemStatus => i.status ?? 'pending';
 
 function ItemPill({ status }: { status: ItemStatus }) {
-  const c = ITEM_COLOR[status];
+  const base = ITEM_COLOR[status], c = useIsDark() ? mix(base, '#FFFFFF', 0.45) : base; // lifted to read on dark glass
   return (
-    <View accessibilityLabel={`Item ${ITEM_LABEL[status]}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: c + '1A', borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2 }}>
+    <View accessibilityLabel={`Item ${ITEM_LABEL[status]}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: base + '2E', borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2 }}>
       <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c }} />
       <Text style={{ color: c, fontSize: 11, fontWeight: '700' }}>{ITEM_LABEL[status]}</Text>
     </View>

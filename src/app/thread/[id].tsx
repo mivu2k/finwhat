@@ -15,7 +15,7 @@ import { useChannel } from '../../lib/useChannel';
 import { useT } from '../../lib/i18n';
 import { ExpenseForm, type FormValues } from '../../components/ExpenseForm';
 import { IconButton, BottomSheet, Empty, Skeleton, Alert, Avatar, DateField, Button, Chips, Field, OutboxBanner, STATUS_COLOR, StatusPill, money, okToSubmit, confirmAsync, radius, shadow, useTheme, ago,
-  type IconName } from '../../lib/ui';
+  Screen, type IconName } from '../../lib/ui';
 import { LABEL, allowedTransitions, canComment, canEditFields, isApprover, type Status } from '../../lib/workflow';
 
 const ACTION: Partial<Record<Status, { label: string; icon: IconName }>> = {
@@ -185,8 +185,8 @@ export default function ThreadScreen() {
 
   if (editing && channel) {
     return (
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'} keyboardVerticalOffset={insets.top + 56}>
-      <ScrollView style={{ backgroundColor: t.bg }} contentContainerStyle={{ padding: 16, gap: 12, maxWidth: 640, width: '100%', alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
+      <Screen><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'} keyboardVerticalOffset={insets.top + 56}>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, maxWidth: 640, width: '100%', alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
         <Stack.Screen options={{ title: tr(editing.confidence ? 'Convert to form' : 'Edit') }} />
         {editing.confidence && (
           <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: t.primarySoft, padding: 14, borderRadius: radius.md }}>
@@ -203,7 +203,7 @@ export default function ThreadScreen() {
           }} />
         <Button kind="text" title={tr('Cancel edit')} onPress={() => setEditing(null)} />
       </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardAvoidingView></Screen>
     );
   }
 
@@ -390,7 +390,7 @@ export default function ThreadScreen() {
   );
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.bg }} behavior={Platform.OS === 'web' ? undefined : 'padding'} keyboardVerticalOffset={insets.top + 56}>
+    <Screen><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'} keyboardVerticalOffset={insets.top + 56}>
       <ImageViewer url={viewing} onClose={() => setViewing(null)} />
       {(() => { const m = msgs.find(x => x.id === picked); return (
         <BottomSheet visible={!!m} onClose={() => setPicked(null)}>
@@ -510,6 +510,6 @@ export default function ThreadScreen() {
             replyTo={replyTo ? { author: replyTo.author?.full_name ?? '', body: replyTo.body ?? '' } : null} onCancelReply={() => setReplyTo(null)} />
         )}
       </View>
-    </KeyboardAvoidingView>
+    </KeyboardAvoidingView></Screen>
   );
 }

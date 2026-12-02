@@ -1,11 +1,12 @@
 import { ActivityIndicator, Animated, Easing, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, useColorScheme,
   type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
-import { createElement, useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
+import { createElement, useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import { BlurTargetView, BlurView } from 'expo-blur';
 import { api, onOutboxChange } from './api';
 import { useT } from './i18n';
 import type { Status } from './workflow';
@@ -26,7 +27,7 @@ const light = {
 };
 const dark: typeof light = {
   bg: '#0D1117', card: 'rgba(255,255,255,0.07)', surface: 'rgba(255,255,255,0.04)', text: '#EEF0F2', muted: '#AEB5BD', faint: '#868E97', border: 'rgba(255,255,255,0.10)',
-  glassEdge: 'rgba(255,255,255,0.14)', glassShadow: 'rgba(0,0,0,0.45)', blobA: '#0F766E', blobB: '#3730A3', blobC: '#9D174D',
+  glassEdge: 'rgba(255,255,255,0.14)', glassShadow: 'rgba(0,0,0,0.45)', blobA: '#0F766E', blobB: '#3730A3', blobC: '#6B2160',
   primary: '#3CC4B4', primaryDark: '#A8EBE2', primarySoft: '#123A36', primaryText: '#062421',
   accent: '#A6CCDF', danger: '#FF8E86', dangerSoft: '#3D1D1B', warn: '#F2C14E', warnSoft: '#3A2F12',
   bubbleMe: '#123A36', bubble: '#1B2028', chatBg: '#0D1117', shadow: '#000000',
@@ -123,7 +124,12 @@ export const STYLES: Record<string, Recipe> = {
   minimal: { name: 'Minimalism', radius: 8, backdrop: false, tokens: solid,
     raised: t => ({ backgroundColor: t.card, borderWidth: 1, borderColor: t.border }), inset: t => ({ backgroundColor: t.surface }) },
   glass: { name: 'Glassmorphism', radius: 20, backdrop: true,
-    raised: (t, d) => ({ backgroundColor: t.card, borderWidth: 1, borderColor: t.glassEdge, ...blur, ...sh(`0 ${d}px ${d * 4}px ${t.glassShadow}`) }),
+    // frosted pane: translucent fill, a bright top edge where light catches it, a soft shadow under it
+    tokens: (t, d) => ({ card: d ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.52)', surface: d ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.34)',
+      container: d ? 'rgba(22,27,36,0.82)' : 'rgba(255,255,255,0.80)', glassEdge: d ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.85)',
+      glassShadow: d ? 'rgba(0,0,0,0.45)' : 'rgba(31,41,80,0.14)', border: d ? 'rgba(255,255,255,0.12)' : 'rgba(20,23,27,0.08)' }),
+    raised: (t, d) => ({ backgroundColor: t.card, borderWidth: 1, borderColor: t.glassEdge, ...blur,
+      ...sh(`inset 0 1px 0 ${t.glassEdge}, 0 ${d}px ${d * 4}px ${t.glassShadow}`) }),
     inset: t => ({ backgroundColor: t.surface, borderWidth: 1, borderColor: t.glassEdge, ...blur }) },
   neumorph: { name: 'Neumorphism', radius: 18, backdrop: false,
     tokens: (t, d) => ({ card: t.bg, surface: t.bg, container: t.bg, glassShadow: d ? 'rgba(0,0,0,0.6)' : 'rgba(0,0,0,0.16)', glassEdge: d ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.9)' }),
@@ -234,12 +240,13 @@ export const STATUS_COLOR: Record<Status, string> = {
 
 export function StatusPill({ status, small, advance }: { status: Status; small?: boolean; advance?: boolean }) {
   // for an advance, "paid" means the money was handed over, not that the matter is settled
-  const tr = useT();
-  const c = STATUS_COLOR[status];
+  const tr = useT(), dk = useIsDark();
+  // the label's colour is lifted in dark mode and deepened in light mode so it reads on glass either way
+  const base = STATUS_COLOR[status], c = dk ? mix(base, '#FFFFFF', 0.4) : mix(base, '#000000', 0.15);
   const text = advance && status === 'paid' ? 'Handed over' : tr(LABEL[status]);
   return (
     <View accessibilityLabel={`Status ${text}`}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: c + '1A', borderRadius: radius.pill,
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: base + (dk ? '33' : '1F'), borderRadius: radius.pill,
         paddingHorizontal: small ? 8 : 10, paddingVertical: small ? 2 : 4, alignSelf: 'flex-start' }}>
       <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c }} />
       <Text style={{ color: c, fontSize: small ? 11 : 12, fontWeight: '700' }}>{text}</Text>
@@ -490,18 +497,30 @@ export function AppearanceCard() {
   );
 }
 
-/** Three soft colour fields behind the glass; without them frosted panels have nothing to frost. */
+/** Soft colour fields behind the glass; without them frosted panels have nothing to frost.
+ * Web: CSS blur on each field. Phones: the fields sit in a BlurTargetView and one BlurView over them melts them into a smooth wash. */
 function Backdrop() {
-  const t = useTheme();
+  const t = useTheme(), dk = useIsDark();
+  const target = useRef<ComponentRef<typeof View>>(null);
+  const web = Platform.OS === 'web';
   const blob = (c: string, pos: ViewStyle, size: number): ViewStyle => ({ position: 'absolute', width: size, height: size, borderRadius: size / 2, backgroundColor: c,
-    opacity: Platform.OS === 'web' ? 0.55 : 0.18, ...(Platform.OS === 'web' ? ({ filter: 'blur(80px)' } as object) : {}), ...pos });
+    opacity: web ? (dk ? 0.4 : 0.6) : (dk ? 0.45 : 0.5), ...(web ? ({ filter: 'blur(70px)' } as object) : {}), ...pos });
+  const fill = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as const;
+  const blobs = <>
+    <View style={blob(t.blobA, { top: -140, left: -120 }, 460)} />
+    <View style={blob(t.blobB, { top: '30%', right: -160 }, 500)} />
+    <View style={blob(t.blobC, { bottom: -180, left: '10%' }, 460)} />
+  </>;
   return (
-    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-      <View style={blob(t.blobA, { top: -120, left: -100 }, 420)} />
-      <View style={blob(t.blobB, { top: '35%', right: -140 }, 460)} />
-      <View style={blob(t.blobC, { bottom: -160, left: '20%' }, 400)} />
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={fill}>
+      {web ? blobs : <>
+        <BlurTargetView ref={target} style={[fill, { backgroundColor: t.bg }]}>{blobs}</BlurTargetView>
+        <BlurView blurTarget={target} intensity={100} blurReductionFactor={1} tint={dk ? 'dark' : 'light'} blurMethod="dimezisBlurViewSdk31Plus" style={fill} />
+      </>}
       {/* fades the colour out under the header, so the plain header and the backdrop meet without an edge */}
-      <LinearGradient colors={[t.bg, `${t.bg}00`]} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 140 }} />
+      <LinearGradient colors={[t.bg, `${t.bg}00`]} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 120 }} />
+      {/* and under the tab bar at the bottom */}
+      <LinearGradient colors={[`${t.bg}00`, t.bg]} style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 80 }} />
     </View>
   );
 }
@@ -572,7 +591,7 @@ export function Fab({ icon = 'add', onPress, label }: { icon?: IconName; onPress
 const native = Platform.OS !== 'web';
 /** Bottom sheet: the dim background fades while the panel slides, in and out. */
 export function BottomSheet({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: ReactNode }) {
-  const t = useTheme();
+  const t = useTheme(), dk = useIsDark();
   const insets = useSafeAreaInsets();
   const [mounted, setMounted] = useState(visible);
   const [anim] = useState(() => new Animated.Value(0));
@@ -591,7 +610,9 @@ export function BottomSheet({ visible, onClose, children }: { visible: boolean; 
           <Pressable accessibilityLabel="Close" onPress={onClose} style={{ flex: 1 }} />
         </Animated.View>
         <Animated.View style={{ backgroundColor: t.container, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20, paddingBottom: 24 + insets.bottom, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center',
+          overflow: 'hidden', ...(t.style === 'glass' && { borderWidth: 1, borderBottomWidth: 0, borderColor: t.glassEdge }),
           transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [420, 0] }) }] }}>
+          {t.style === 'glass' && <BlurView intensity={60} tint={dk ? 'dark' : 'light'} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />}
           <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: t.border, alignSelf: 'center' }} />
           {children}
         </Animated.View>

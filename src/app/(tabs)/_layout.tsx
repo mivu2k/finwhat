@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../lib/api';
 import { useT } from '../../lib/i18n';
-import { OutboxBanner, useTheme, type IconName } from '../../lib/ui';
+import { OutboxBanner, raised, useTheme, type IconName } from '../../lib/ui';
 
 const icon = (on: IconName, off: IconName) => ({ focused, color }: { focused: boolean; color: unknown }) =>
   <Ionicons name={focused ? on : off} size={22} color={color as string} />;
@@ -42,7 +42,7 @@ function NavBar({ state, descriptors, emitter, navigateToTab, vertical }: Bottom
   );
   return (
     <View style={{ backgroundColor: t.bg, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 8 + insets.bottom }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: t.card, borderRadius: 24, padding: 6, shadowColor: t.shadow, shadowOpacity: 0.12, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}>{items}</View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 24, padding: 6, ...raised(t, 6), ...(t.style === 'glass' && { backgroundColor: t.container }) }}>{items}</View>
     </View>
   );
 }
