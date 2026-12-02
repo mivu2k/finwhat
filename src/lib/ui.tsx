@@ -153,8 +153,10 @@ export function useTheme(): Theme {
     if (pickedBg) t1.bg = t1.chatBg = pickedBg;
     if (palette) {
       Object.assign(t1, paletteTokens(palette)); // the palette's colours win; the style keeps its shapes
-      if (style === 'glass') { // ...and glass keeps its see-through panes
-        const g = STYLES.glass.tokens!(t1, isDark);
+      // ...and styles whose look is built from the ground keep it: glass its see-through panes,
+      // neumorphism its cards in the ground colour with a dark shadow and a faint highlight (not the palette's grey edge)
+      if (style === 'glass' || style === 'neumorph') {
+        const g = st.tokens!(t1, isDark);
         Object.assign(t1, { card: g.card, surface: g.surface, container: g.container, glassEdge: g.glassEdge, glassShadow: g.glassShadow });
       }
     }
