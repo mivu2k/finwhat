@@ -608,8 +608,7 @@ export const amountText = (n: number) => n.toLocaleString('en-US', { minimumFrac
 export function Card({ children, style, onPress }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void }) {
   const t = useTheme();
   const base: ViewStyle = { backgroundColor: t.card, borderRadius: radius.lg, padding: 16, gap: 10, ...shadow(t) };
-  const appear = useAppear();
-  if (!onPress) return <Animated.View style={[base, style, appear]}>{children}</Animated.View>;
+  if (!onPress) return <View style={[base, style]}>{children}</View>;
   return (
     <Press accessibilityRole="button" onPress={onPress} style={({ pressed }) => [base, { opacity: pressed ? 0.9 : 1 }, style]}>{children}</Press>
   );

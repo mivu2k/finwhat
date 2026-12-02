@@ -10,6 +10,13 @@ import { FeedbackHost, IconButton, setAppearance, useIsDark, useTheme } from '..
 function Root() {
   const { user, loading } = useAuth();
   const t = useTheme();
+  // web: the browser's own surfaces (selection, caret, scrollbars) take the theme instead of its defaults
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const el = document.getElementById('theme-surfaces') ?? Object.assign(document.head.appendChild(document.createElement('style')), { id: 'theme-surfaces' });
+    el.textContent = `::selection{background:${t.primary};color:${t.primaryText}} input,textarea{caret-color:${t.primary}}
+      *{scrollbar-color:${t.faint} transparent;scrollbar-width:thin} :focus-visible{outline:2px solid ${t.primary};outline-offset:2px}`;
+  }, [t]);
   const tr = useT();
   const isDark = useIsDark();
   const base = isDark ? DarkTheme : DefaultTheme;

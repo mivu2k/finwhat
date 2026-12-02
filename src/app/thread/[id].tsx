@@ -463,8 +463,8 @@ export default function ThreadScreen() {
                     <Text style={{ color: t.primary, fontSize: 11, fontWeight: '700' }}>On item · {thread.line_items?.find(i => i.id === m.item_id)?.description ?? 'removed item'}</Text>
                   )}
                   {m.reply && (
-                    <View style={{ borderLeftWidth: 3, borderColor: t.primary, paddingLeft: 8, paddingVertical: 4, backgroundColor: t.surface + 'AA', borderRadius: 8 }}>
-                      <Text style={{ color: t.primary, fontSize: 11, fontWeight: '700' }}>↳ {tr('Reply')} · {m.reply.author ?? ''}</Text>
+                    <View style={{ paddingHorizontal: 10, paddingVertical: 6, backgroundColor: t.primarySoft, borderRadius: 8, gap: 2 }}>
+                      <Text style={{ color: t.primaryDark, fontSize: 11, fontWeight: '700' }}><Ionicons name="return-down-forward" size={11} /> {tr('Reply')} · {m.reply.author ?? ''}</Text>
                       <Text style={{ color: t.text, fontSize: 12 }} numberOfLines={2}>{m.reply.body}</Text>
                     </View>
                   )}

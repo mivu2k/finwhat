@@ -77,8 +77,8 @@ export default function Channels() {
             <HeroPanel>
               <Press accessibilityRole="link" disabled={!waiting} onPress={() => router.push('/search')} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={{ color: t.text, fontSize: 13, fontWeight: '600', opacity: 0.9 }}>{waiting ? 'Waiting for your approval' : 'Nothing waiting for you'}</Text>
-                  <Text style={{ color: t.text, fontSize: 30, fontWeight: '800', letterSpacing: -0.5 }}>{waiting} {waiting === 1 ? 'expense' : 'expenses'}</Text>
+                  <Text accessibilityRole="header" style={{ color: t.text, fontSize: 30, fontWeight: '800', letterSpacing: -0.5 }}>{waiting ? `${waiting} ${waiting === 1 ? 'expense' : 'expenses'}` : 'All clear'}</Text>
+                  <Text style={{ color: t.muted, fontSize: 14 }}>{waiting ? 'waiting for your approval' : 'Nothing is waiting for you'}</Text>
                 </View>
                 {waiting > 0 && <Ionicons name="chevron-forward-circle" size={30} color={t.primary} />}
               </Press>

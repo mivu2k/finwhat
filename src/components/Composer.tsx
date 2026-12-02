@@ -66,7 +66,7 @@ export function Composer({ value, onChange, onSend, onAttach, members, placehold
         </View>
       )}
       {replyTo && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 12, gap: 8, backgroundColor: t.containerHigh, borderRadius: radius.md, borderLeftWidth: 4, borderColor: t.primary }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 12, gap: 8, backgroundColor: t.primarySoft, borderRadius: radius.md }}>
           <View style={{ flex: 1, paddingVertical: 8 }}>
             <Text style={{ color: t.primary, fontSize: 12, fontWeight: '700' }}>Replying to {replyTo.author}</Text>
             <Text style={{ color: t.muted }} numberOfLines={1}>{replyTo.body}</Text>

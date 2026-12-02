@@ -162,7 +162,7 @@ export default function Dashboard() {
         }
         renderItem={({ item }) => (
           <Press accessibilityRole="link" onPress={() => router.push(`/thread/${item.thread_id}`)}
-            style={({ pressed }) => ({ borderRadius: radius.md, padding: 12, gap: 4, borderWidth: 1, borderColor: t.border, borderLeftWidth: 4, borderLeftColor: STATUS_COLOR[item.status], backgroundColor: pressed ? t.surface : t.card })}>
+            style={({ pressed }) => ({ borderRadius: radius.md, padding: 12, gap: 4, borderWidth: 1, borderColor: STATUS_COLOR[item.status] + '66', backgroundColor: pressed ? t.surface : t.card })}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <Text style={{ color: t.text, fontWeight: '800', fontSize: 15, fontVariant: ['tabular-nums'] }}>{money(item.amount, item.currency)}</Text>
               <StatusPill status={item.status} small />
