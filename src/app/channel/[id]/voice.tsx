@@ -18,7 +18,8 @@ export default function Voice() {
   const [busy, setBusy] = useState(false);
   const pulse = useRef(new Animated.Value(0)).current;
   // phone-only mode on Android: the phone's own speech recognizer writes the text while it records, no internet needed
-  const onDevice = MODE === 'local' && Platform.OS === 'android' && Speech.isRecognitionAvailable() && Speech.supportsOnDeviceRecognition();
+  // the phone's own speech engine (Google, Samsung...); fully offline where it supports that, else it may use the network
+  const onDevice = MODE === 'local' && Platform.OS === 'android' && Speech.isRecognitionAvailable();
   const [listening, setListening] = useState(false);
   const [heard, setHeard] = useState({ final: '', partial: '' });
   const [started, setStarted] = useState(0);
@@ -57,7 +58,7 @@ export default function Voice() {
       const p = await Speech.requestPermissionsAsync();
       if (!p.granted) return Alert.alert(tr('Error'), 'Microphone permission denied');
       setHeard({ final: '', partial: '' }); fileUri.current = null; setStarted(Date.now()); setElapsed(0); setListening(true);
-      Speech.start({ lang: 'en-US', interimResults: true, continuous: true, requiresOnDeviceRecognition: true, addsPunctuation: true, recordingOptions: { persist: true } });
+      Speech.start({ lang: 'en-US', interimResults: true, continuous: true, requiresOnDeviceRecognition: Speech.supportsOnDeviceRecognition(), addsPunctuation: true, recordingOptions: { persist: true } });
       return;
     }
     try { await recorder.prepareToRecordAsync(); recorder.record(); }

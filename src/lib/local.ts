@@ -128,7 +128,7 @@ function aiRoutes(pool: P): Route[] {
       // cloud AI when it is set up and reachable, else the phone reads it itself
       let model = ai.extract.model ?? ai.extract.provider, result: Extraction | null = null, cloudErr = '';
       if (ai.extract.provider !== 'none') result = await extract(ai.extract, input).catch(e => { cloudErr = short(e); return null; });
-      if (!result) { model = 'on-device'; result = await readOffline(input); }
+      if (!result) { model = 'on-device'; result = await readOffline(pool, params.id, input); }
       if (!result) throw new HttpError(502, cloudErr ? `AI: ${cloudErr}` : 'Nothing readable: on this phone only photos of printed receipts and voice notes can be read without internet.');
       await pool.query('INSERT INTO extractions (id, thread_id, fields, line_items, model, created_by) VALUES (?,?,?,?,?,?)',
         [uuid(), params.id, JSON.stringify(result.fields), JSON.stringify(result.line_items), model, LOCAL_UID]);
@@ -138,14 +138,22 @@ function aiRoutes(pool: P): Route[] {
   ];
 }
 
-/** On-device reading: ML Kit text from photos (Android), then rules; spoken notes go through the same rules. */
-async function readOffline(i: { texts: string[]; files: { path: string; mime: string }[]; categories: string[]; defaultCurrency: string; today: string }) {
-  const ocr = await import('receipt-ocr').then(m => m.readText).catch(() => null);
+/** On-device reading: ML Kit text from photos (Android), then rules; spoken notes go through the same rules.
+ * What the camera read is posted in the thread, so a bad fill can be checked against it. */
+async function readOffline(pool: P, threadId: string, i: { texts: string[]; files: { path: string; mime: string }[]; categories: string[]; defaultCurrency: string; today: string }) {
+  let why = '';
+  const ocr = await import('receipt-ocr').then(m => m.readText).catch(e => { why = `text reader missing (${short(e)})`; return null; });
   for (const f of i.files.filter(x => x.mime.startsWith('image/'))) {
-    const text = ocr && await ocr(f.path).catch(() => null);
-    if (text?.trim()) return readReceipt(text, i);
+    const text = ocr && await ocr(f.path).catch(e => { why = short(e); return null; });
+    if (text?.trim()) {
+      await systemMessage(pool as any, threadId, `Text read from the photo:\n${text.trim().slice(0, 1500)}`).catch(() => {});
+      return readReceipt(text, i);
+    }
+    if (ocr && !why) why = 'no text found in the photo';
   }
-  return i.texts.length ? readSpoken(i.texts.join('\n').replace(/^Submitter wrote: /gm, ''), i) : null;
+  if (i.texts.length) return readSpoken(i.texts.join('\n').replace(/^Submitter wrote: /gm, ''), i);
+  if (why) throw new HttpError(422, `Could not read the receipt on this phone: ${why}. Type the details, or set up a cloud AI in AI settings.`);
+  return null;
 }
 
 const OFFLINE_ONLY: Record<string, string> = {
