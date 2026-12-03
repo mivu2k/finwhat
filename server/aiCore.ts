@@ -3,7 +3,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 export type AiConfig = {
-  extract: { provider: string; url?: string | null; model?: string | null; key?: string | null };
+  extract: { provider: string; url?: string | null; model?: string | null; key?: string | null; fallback?: string | null };
   transcribe: { provider: string; url?: string | null; model?: string | null; key?: string | null };
 };
 export type AiIo = {

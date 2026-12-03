@@ -46,13 +46,53 @@ const csvCell = (v: unknown) => {
   return /[",\n']/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 
+/** A signed export link that works without signing in, until `ttlMs` runs out. */
+export const exportLink = (baseUrl: string, uid: string, kind: string, filters: Record<string, string>, ttlMs = 5 * 60e3) => {
+  const payload = Buffer.from(JSON.stringify({ uid, kind, filters, exp: Date.now() + ttlMs })).toString('base64url');
+  return `${baseUrl}/export?p=${payload}&sig=${sign(payload)}`;
+};
+
+/**
+ * On the 1st of each month, email every workspace admin last month's totals with 7-day links to the PDF and Excel.
+ * Sent once per workspace per month (app_state marks it). Without SMTP_URL the email is printed to the log.
+ */
+export async function monthlyReports(pool: Pool, today = new Date()) {
+  if (today.getUTCDate() !== 1 || !process.env.PUBLIC_API_URL) return 0;
+  const end = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 0)), from = `${end.toISOString().slice(0, 7)}-01`, to = end.toISOString().slice(0, 10);
+  const monthName = `${MONTHS[end.getUTCMonth()]} ${end.getUTCFullYear()}`;
+  const [admins] = await pool.query(`SELECT w.id AS ws, w.name, w.base_currency, u.id AS uid, u.email, u.full_name FROM workspaces w
+    JOIN workspace_members m ON m.workspace_id = w.id AND m.role = 'admin' JOIN users u ON u.id = m.user_id`) as [any[], unknown];
+  let sent = 0;
+  for (const a of admins) {
+    const key = `mr${from.slice(0, 7)}${String(a.ws).slice(0, 8)}${String(a.uid).slice(0, 8)}`; // fits app_state.k (40)
+    const [[done]] = await pool.query('SELECT 1 AS y FROM app_state WHERE k = ?', [key]) as [any[], unknown];
+    if (done) continue;
+    const [[sum]] = await pool.query(`SELECT COUNT(*) AS n, COALESCE(SUM(t.amount * COALESCE(NULLIF(t.fx_rate, 0), 1)), 0) AS total,
+        SUM(t.status IN ('submitted','under_review','needs_info')) AS waiting, SUM(t.status IN ('approved','unpaid')) AS unpaid
+      FROM threads t JOIN channels ch ON ch.id = t.channel_id WHERE ch.workspace_id = ? AND t.kind = 'expense' AND t.status <> 'draft'
+        AND COALESCE(t.expense_date, SUBSTR(t.created_at, 1, 10)) BETWEEN ? AND ?`, [a.ws, from, to]) as [any[], unknown];
+    const link = (kind: string) => exportLink(process.env.PUBLIC_API_URL!, a.uid, kind, { workspace: a.ws, from, to }, 7 * 24 * 3600e3);
+    const text = [`${a.name}: ${monthName}`, '',
+      `${sum.n} expenses, ${a.base_currency} ${fmt(sum.total)} in total.`,
+      `${Number(sum.waiting) || 0} still waiting for approval, ${Number(sum.unpaid) || 0} approved but not paid.`, '',
+      `PDF report: ${link('pdf')}`, `Excel: ${link('xlsx')}`, '', 'These links work for 7 days.'].join('\n');
+    const subject = `${a.name} · expenses for ${monthName}`;
+    if (process.env.SMTP_URL) {
+      const { createTransport } = await import('nodemailer');
+      await createTransport(process.env.SMTP_URL).sendMail({ from: process.env.MAIL_FROM ?? 'ExpenseChat <no-reply@expensechat.app>', to: a.email, subject, text });
+    } else console.log(`[monthly report] SMTP_URL not set. To ${a.email}: ${subject}\n${text}`);
+    await pool.query('INSERT INTO app_state (k, v) VALUES (?, ?)', [key, 'sent']);
+    sent++;
+  }
+  return sent;
+}
+
 export function exportRoutes(app: Express, pool: Pool, auth: RequestHandler, json: RequestHandler, base: (req: Request) => string) {
 
   app.post('/export-link', auth, json, (req: Request, res: Response) => {
     const { kind, ...filters } = req.body ?? {};
     if (!KINDS.includes(kind)) return res.status(400).json({ error: 'bad export kind' });
-    const payload = Buffer.from(JSON.stringify({ uid: (req as Request & { uid: string }).uid, kind, filters, exp: Date.now() + 5 * 60e3 })).toString('base64url');
-    res.json({ url: `${base(req)}/export?p=${payload}&sig=${sign(payload)}` });
+    res.json({ url: exportLink(base(req), (req as Request & { uid: string }).uid, kind, filters) });
   });
 
   app.get('/export', async (req: Request, res: Response) => {

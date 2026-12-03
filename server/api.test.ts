@@ -693,3 +693,21 @@ test('sign out other devices: this one keeps working, every other token stops', 
   assert.equal((await call(b, 'GET', '/me')).status, 401);
   assert.equal((await call(a, 'GET', '/me')).status, 401);
 });
+
+test('monthly report email: on the 1st, once per admin per month, with working links', async () => {
+  const { monthlyReports } = await import('./export.ts');
+  process.env.PUBLIC_API_URL = base;
+  const logs: string[] = [], log = console.log;
+  console.log = (...a: unknown[]) => { logs.push(a.join(' ')); };
+  try {
+    assert.equal(await monthlyReports(pool as any, new Date('2026-12-02T09:00:00Z')), 0); // not the 1st
+    const n = await monthlyReports(pool as any, new Date('2026-12-01T09:00:00Z'));
+    assert.ok(n > 0);
+    assert.equal(await monthlyReports(pool as any, new Date('2026-12-01T15:00:00Z')), 0); // already sent this month
+    const mail = logs.find(l => l.includes('[monthly report]'))!;
+    assert.match(mail, /Nov 2026/);
+    const pdf = mail.match(/PDF report: (\S+)/)![1];
+    const res = await fetch(pdf);
+    assert.equal(res.headers.get('content-type'), 'application/pdf');
+  } finally { console.log = log; delete process.env.PUBLIC_API_URL; }
+});

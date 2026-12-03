@@ -33,7 +33,7 @@ export async function extract(cfg: AiConfig['extract'], input: Parameters<typeof
     weak ??= r;
   }
   // printed-text OCR can't read handwriting: when no clear total was found, ask the cloud AI whose key this workspace saved
-  const fb = (cfg as { fallback?: string | null }).fallback;
+  const fb = cfg.fallback;
   if (fb && cfg.key && input.files.length) return cloudExtract({ provider: fb, key: cfg.key, model: cfg.model }, input); // default address only, never a typed one
   if (weak) return weak;
   if (input.texts.length) return readSpoken(input.texts.join('\n').replace(/^Submitter wrote: /gm, ''), input);

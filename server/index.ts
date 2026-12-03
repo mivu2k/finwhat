@@ -7,6 +7,7 @@ createApp(pool).listen(port, () => console.log(`ExpenseChat API on http://localh
 
 // recurring expenses and reminders, even when nobody has the app open
 const { runDaily, itemReminders } = await import('./core.ts');
-const daily = () => runDaily(pool).then(() => itemReminders(pool)).catch(e => console.error('daily job', e));
+const { monthlyReports } = await import('./export.ts');
+const daily = () => runDaily(pool).then(() => itemReminders(pool)).then(() => monthlyReports(pool)).catch(e => console.error('daily job', e));
 daily();
 setInterval(daily, 60 * 60e3);
