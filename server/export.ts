@@ -14,14 +14,30 @@ import { ZipArchive } from 'archiver';
 const KINDS = ['csv', 'xlsx', 'pdf', 'receipts'] as const;
 const sign = (payload: string) => createHmac('sha256', process.env.JWT_SECRET!).update(`export:${payload}`).digest('base64url');
 
+// one column set for CSV, Excel and the receipts zip; PDF shows a narrower selection of the same fields
 const COLS = [
-  ['entry_date', 'Date'], ['type', 'Type'], ['channel', 'Channel'], ['category', 'Category'], ['vendor', 'Vendor'], ['title', 'Description'],
-  ['payer', 'Submitted by'], ['holder', 'Given to'], ['status', 'Status'], ['currency', 'Currency'], ['amount', 'Amount'], ['fx_rate', 'FX rate'],
-  ['base_amount', 'Base amount'], ['paid', 'Paid'], ['accounted', 'Accounted for'], ['outstanding', 'Outstanding'],
+  ['ref', 'Reference'], ['entry_date', 'Date'], ['type', 'Type'], ['channel_path', 'Channel'], ['category', 'Category'], ['vendor', 'Vendor'], ['title', 'Description'],
+  ['payer', 'Submitted by'], ['holder', 'Given to'], ['status', 'Status'], ['payment_method', 'Paid with'], ['currency', 'Currency'], ['amount', 'Amount'], ['fx_rate', 'FX rate'],
+  ['base_amount', 'Base amount'], ['paid', 'Paid'], ['accounted', 'Accounted for'], ['outstanding', 'Outstanding'], ['receipts', 'Receipts'],
 ] as const;
 const MONEY = ['amount', 'base_amount', 'paid', 'accounted', 'outstanding'];
 const LABELS: Record<string, string> = { submitted: 'Submitted', under_review: 'Under review', needs_info: 'Needs info', approved: 'Approved', unpaid: 'Unpaid', paid: 'Paid', rejected: 'Rejected', closed: 'Closed', draft: 'Draft' };
+const PAID_WITH: Record<string, string> = { cash: 'Cash', bank_transfer: 'Bank transfer', card: 'Card', wallet: 'Wallet' };
+// same hues as the app's status pills (DESIGN.md: The Fixed Status Rule)
+const STATUS_HEX: Record<string, string> = { draft: '7B8490', submitted: '3B7DD8', under_review: '8B6CD8', approved: '2E9E62', rejected: 'D9534F', needs_info: 'E08A2E', unpaid: 'C9962B', paid: '169C8C', closed: '6B7280' };
+const TEAL = '0F766E', TEAL_MIST = 'DDF1EE', INK = '14171B', MUTED = '4A525C';
 const fmt = (n: unknown) => Number(n ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayLabel = (iso: string) => { const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number); return y ? `${d} ${MONTHS[m - 1]} ${y}` : ''; };
+type Item = { description: string; amount: number; qty: number; status: string };
+const itemsOf = (raw: unknown): Item[] => {
+  try { const a = typeof raw === 'string' ? JSON.parse(raw) : raw; return Array.isArray(a) ? a.map((i: any) => ({ description: String(i.description ?? ''), amount: Number(i.amount) || 0, qty: Number(i.qty) || 1, status: i.status ?? 'pending' })) : []; }
+  catch { return []; }
+};
+/** totals per key over expenses (base currency), largest first */
+const breakdown = (rows: any[], key: (r: any) => string) => [...rows.reduce((m: Map<string, { n: number; total: number }>, r: any) => {
+  const k = key(r) || 'Uncategorised', e = m.get(k) ?? { n: 0, total: 0 }; e.n++; e.total += r.base_amount; return m.set(k, e);
+}, new Map()) as Map<string, { n: number; total: number }>].sort((a, b) => b[1].total - a[1].total);
 
 const csvCell = (v: unknown) => {
   const s = v == null ? '' : String(v);
@@ -55,17 +71,20 @@ export function exportRoutes(app: Express, pool: Pool, auth: RequestHandler, jso
     if (filters.category) { where.push('t.category_id = ?'); params.push(filters.category); }
     if (filters.member) { where.push('t.created_by = ?'); params.push(filters.member); }
     if (report.advances) where.push(`t.kind = 'advance' AND ${ADVANCE_OUTSTANDING} > 0.005`);
-    const [raw] = await pool.query(`SELECT t.id AS thread_id, ${day} AS entry_date, t.kind, ch.name AS channel, COALESCE(c.name, '') AS category,
+    const [raw] = await pool.query(`SELECT t.id AS thread_id, ${day} AS entry_date, t.kind, ch.name AS channel, pc.name AS parent_channel, COALESCE(c.name, '') AS category,
         t.vendor, t.title, u.full_name AS payer, h.full_name AS holder, t.status, t.currency, t.amount, t.fx_rate, w.base_currency, w.name AS workspace,
+        t.payment_method, t.line_items, (SELECT COUNT(*) FROM attachments a WHERE a.thread_id = t.id) AS receipts,
         COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.thread_id = t.id), 0) AS paid,
         COALESCE((SELECT SUM(CASE WHEN s.kind = 'reimbursed' THEN -s.amount WHEN s.review_status = 'rejected' THEN 0 ELSE s.amount END) FROM settlements s WHERE s.thread_id = t.id), 0) AS accounted
       FROM threads t JOIN channel_members cm ON cm.channel_id = t.channel_id AND cm.user_id = ?
-      JOIN channels ch ON ch.id = t.channel_id JOIN workspaces w ON w.id = ch.workspace_id JOIN users u ON u.id = t.created_by
+      JOIN channels ch ON ch.id = t.channel_id LEFT JOIN channels pc ON pc.id = ch.parent_id JOIN workspaces w ON w.id = ch.workspace_id JOIN users u ON u.id = t.created_by
       LEFT JOIN users h ON h.id = t.assigned_to LEFT JOIN categories c ON c.id = t.category_id
       WHERE ${where.join(' AND ')} ORDER BY entry_date, t.created_at`, params) as [any[], unknown];
     const rows = raw.map((r: any) => {
       const advance = r.kind === 'advance', fx = r.currency === r.base_currency ? 1 : Number(r.fx_rate) || 1;
-      return { ...r, type: advance ? 'Advance' : 'Expense', status: advance && r.status === 'paid' ? 'Handed over' : LABELS[r.status] ?? r.status, raw_status: r.status, fx_rate: fx,
+      return { ...r, ref: `EX-${String(r.thread_id).slice(0, 6).toUpperCase()}`, channel_path: r.parent_channel ? `${r.parent_channel} › ${r.channel}` : r.channel,
+        payment_method: PAID_WITH[r.payment_method] ?? r.payment_method ?? '', receipts: Number(r.receipts), items: itemsOf(r.line_items),
+        type: advance ? 'Advance' : 'Expense', status: advance && r.status === 'paid' ? 'Handed over' : LABELS[r.status] ?? r.status, raw_status: r.status, fx_rate: fx,
         base_amount: Math.round(Number(r.amount ?? 0) * fx * 100) / 100,
         accounted: advance ? Number(r.accounted) : null, outstanding: advance ? Math.round((Number(r.paid) - Number(r.accounted)) * 100) / 100 : null };
     });
@@ -78,6 +97,7 @@ export function exportRoutes(app: Express, pool: Pool, auth: RequestHandler, jso
     const expenseRows = rows.filter((r: any) => r.kind !== 'advance'), advanceRows = rows.filter((r: any) => r.kind === 'advance');
     const total = expenseRows.reduce((s: number, r: any) => s + r.base_amount, 0);
     const advanceTotal = advanceRows.reduce((s: number, r: any) => s + r.base_amount, 0);
+    const byCategory = breakdown(expenseRows, r => r.category), byPerson = breakdown(expenseRows, r => r.payer);
     const byStatus = [...expenseRows.reduce((m: Map<string, { n: number; total: number }>, r: any) => {
       const e = m.get(r.status) ?? { n: 0, total: 0 }; e.n++; e.total += r.base_amount; return m.set(r.status, e);
     }, new Map()) as Map<string, { n: number; total: number }>];
@@ -91,36 +111,89 @@ export function exportRoutes(app: Express, pool: Pool, auth: RequestHandler, jso
     }
     if (kind === 'xlsx') {
       const wb = new ExcelJS.Workbook();
-      const head = (row: ExcelJS.Row) => { row.font = { bold: true, color: { argb: 'FFFFFFFF' } }; row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1673D9' } }; };
-      const sum = wb.addWorksheet('Summary');
-      sum.columns = [{ width: 30 }, { width: 12 }, { width: 20 }];
-      sum.addRow([orgName]).font = { bold: true, size: 16 };
-      sum.addRow([`${report.title} report`]).font = { bold: true, size: 12 };
-      sum.addRow([`Period: ${period}`]);
-      sum.addRow([`Prepared by ${preparedBy ?? ''} on ${stamp}`]);
-      sum.addRow([]);
-      head(sum.addRow(['Status', 'Entries', `Amount (${base_currency})`]));
-      byStatus.forEach(([st, e]) => sum.addRow([st, e.n, e.total]));
-      sum.addRow(['Total expenses', expenseRows.length, total]).font = { bold: true };
-      if (advanceRows.length) sum.addRow(['Advances (not included above)', advanceRows.length, advanceTotal]).font = { bold: true };
-      if (outstanding) sum.addRow(['Advances not yet accounted for', '', outstanding]).font = { bold: true };
-      sum.getColumn(3).numFmt = '#,##0.00';
-      const ws = wb.addWorksheet('Detail', { views: [{ state: 'frozen', ySplit: 1 }] });
-      ws.columns = COLS.map(([key, header]) => ({ key, header, width: key === 'title' ? 34 : key === 'fx_rate' ? 9 : 15, style: MONEY.includes(key) ? { numFmt: '#,##0.00' } : {} }));
-      rows.forEach((r: any) => ws.addRow({ ...r, amount: Number(r.amount ?? 0), paid: Number(r.paid) }));
+      wb.creator = 'ExpenseChat'; wb.created = new Date();
+      const argb = (hex: string) => `FF${hex}`;
+      const head = (row: ExcelJS.Row) => {
+        row.font = { bold: true, color: { argb: 'FFFFFFFF' } }; row.height = 20; row.alignment = { vertical: 'middle' };
+        row.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(TEAL) } }; });
+      };
+      const print = (ws: ExcelJS.Worksheet) => { ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 } };
+        ws.headerFooter = { oddFooter: `&L${orgName} · ${report.title} report&RPage &P of &N` }; };
+      const money = `#,##0.00`;
+      // Summary: what the period cost, by status, category and person
+      const sum = wb.addWorksheet('Summary', { properties: { tabColor: { argb: argb(TEAL) } } });
+      sum.columns = [{ width: 34 }, { width: 10 }, { width: 18 }, { width: 10 }];
+      sum.addRow([orgName]).font = { bold: true, size: 18, color: { argb: argb(INK) } };
+      sum.addRow([`${report.title} report`]).font = { bold: true, size: 12, color: { argb: argb(TEAL) } };
+      sum.addRow([`Period: ${filters.from ? dayLabel(filters.from) : 'Beginning'} to ${dayLabel(filters.to || stamp)}`]).font = { color: { argb: argb(MUTED) } };
+      sum.addRow([`Prepared by ${preparedBy ?? ''} on ${dayLabel(stamp)}`]).font = { color: { argb: argb(MUTED) } };
+      const table = (title: string, data: [string, { n: number; total: number }][], color?: (k: string) => string | undefined) => {
+        sum.addRow([]);
+        head(sum.addRow([title, 'Entries', `Amount (${base_currency})`, 'Share']));
+        const first = sum.rowCount + 1;
+        data.forEach(([k, e]) => {
+          const r = sum.addRow([k, e.n, e.total, total ? e.total / total : 0]);
+          const hex = color?.(k); if (hex) r.getCell(1).font = { bold: true, color: { argb: argb(hex) } };
+        });
+        const last = sum.rowCount;
+        const t = sum.addRow(['Total', data.length ? { formula: `SUM(B${first}:B${last})` } : 0, data.length ? { formula: `SUM(C${first}:C${last})` } : 0, '']);
+        t.font = { bold: true }; t.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(TEAL_MIST) } }; });
+      };
+      const statusKey = Object.fromEntries(Object.entries(LABELS).map(([k, v]) => [v, k]));
+      table('By status', byStatus, k => STATUS_HEX[statusKey[k]]);
+      table('By category', byCategory);
+      table('By person', byPerson);
+      if (advanceRows.length) { sum.addRow([]); sum.addRow(['Advances given (not counted in expenses)', advanceRows.length, advanceTotal]).font = { bold: true }; }
+      if (outstanding) sum.addRow(['Advances not yet accounted for', '', outstanding]).font = { bold: true, color: { argb: argb(STATUS_HEX.needs_info) } };
+      sum.getColumn(3).numFmt = money; sum.getColumn(4).numFmt = '0%';
+      print(sum);
+      // Detail: one row per expense or advance; real dates and numbers so sorting and filtering work
+      const ws = wb.addWorksheet('Expenses', { views: [{ state: 'frozen', ySplit: 1, xSplit: 2 }] });
+      ws.columns = COLS.map(([key, header]) => ({ key, header,
+        width: key === 'title' ? 36 : key === 'channel_path' ? 22 : key === 'vendor' ? 22 : ['fx_rate', 'currency', 'receipts', 'type'].includes(key) ? 10 : key === 'ref' ? 12 : 15,
+        style: MONEY.includes(key) ? { numFmt: money } : key === 'entry_date' ? { numFmt: 'd mmm yyyy' } : {} }));
+      rows.forEach((r: any) => {
+        const row = ws.addRow({ ...r, entry_date: new Date(`${String(r.entry_date).slice(0, 10)}T00:00:00Z`), amount: Number(r.amount ?? 0), paid: Number(r.paid) });
+        const hex = STATUS_HEX[r.raw_status];
+        if (hex) row.getCell('status').font = { bold: true, color: { argb: argb(hex) } };
+      });
       head(ws.getRow(1));
       ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: COLS.length } };
-      ws.addRow({ title: `Total expenses (${base_currency})`, base_amount: total }).font = { bold: true };
-      if (advanceRows.length) ws.addRow({ title: `Total advances (${base_currency})`, base_amount: advanceTotal }).font = { bold: true };
-      const advIds = rows.filter((r: any) => r.kind === 'advance').map((r: any) => r.thread_id);
+      const n = rows.length + 1, col = (k: string) => ws.getColumn(k).letter;
+      // SUBTOTAL(109) totals only the rows a filter leaves visible; expenses and advances are summed apart
+      const tot = ws.addRow({ title: `Total expenses (${base_currency})`,
+        base_amount: { formula: `SUMIFS(${col('base_amount')}2:${col('base_amount')}${n},${col('type')}2:${col('type')}${n},"Expense")` } as never,
+        paid: { formula: `SUBTOTAL(109,${col('paid')}2:${col('paid')}${n})` } as never });
+      tot.font = { bold: true }; tot.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(TEAL_MIST) } }; });
+      if (advanceRows.length) ws.addRow({ title: `Total advances (${base_currency})`,
+        base_amount: { formula: `SUMIFS(${col('base_amount')}2:${col('base_amount')}${n},${col('type')}2:${col('type')}${n},"Advance")` } as never }).font = { bold: true };
+      print(ws);
+      // Line items: every item of every expense, with its own approval status
+      const withItems = rows.filter((r: any) => r.items.length);
+      if (withItems.length) {
+        const li = wb.addWorksheet('Line items', { views: [{ state: 'frozen', ySplit: 1 }] });
+        li.columns = [{ header: 'Reference', key: 'ref', width: 12 }, { header: 'Date', key: 'date', width: 13, style: { numFmt: 'd mmm yyyy' } }, { header: 'Expense', key: 'expense', width: 30 },
+          { header: 'Item', key: 'item', width: 34 }, { header: 'Qty', key: 'qty', width: 6 }, { header: 'Amount', key: 'amount', width: 14, style: { numFmt: money } },
+          { header: 'Line total', key: 'line', width: 14, style: { numFmt: money } }, { header: 'Currency', key: 'currency', width: 9 }, { header: 'Item status', key: 'status', width: 13 }];
+        const ITEM: Record<string, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', needs_info: 'Needs info' };
+        withItems.forEach((r: any) => r.items.forEach((i: Item) => {
+          const row = li.addRow({ ref: r.ref, date: new Date(`${String(r.entry_date).slice(0, 10)}T00:00:00Z`), expense: r.title ?? r.vendor ?? '', item: i.description, qty: i.qty, amount: i.amount, currency: r.currency, status: ITEM[i.status] ?? i.status });
+          row.getCell('line').value = { formula: `E${row.number}*F${row.number}` } as never;
+        }));
+        head(li.getRow(1));
+        li.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: 9 } };
+        print(li);
+      }
+      const advIds = advanceRows.map((r: any) => r.thread_id);
       if (advIds.length) {
         const [ev] = await pool.query(`SELECT t.title, s.spent_on, s.kind, s.description, t.currency, s.amount, s.review_status, a.file_name FROM settlements s JOIN threads t ON t.id = s.thread_id
           LEFT JOIN attachments a ON a.id = s.attachment_id WHERE s.thread_id IN (?) ORDER BY t.title, s.spent_on`, [advIds]) as [any[], unknown];
         const es = wb.addWorksheet('Advance evidence', { views: [{ state: 'frozen', ySplit: 1 }] });
-        es.columns = [{ header: 'Advance', key: 'title', width: 30 }, { header: 'Date', key: 'spent_on', width: 12 }, { header: 'Type', key: 'kind', width: 12 }, { header: 'Description', key: 'description', width: 36 },
-          { header: 'Currency', key: 'currency', width: 9 }, { header: 'Amount', key: 'amount', width: 15, style: { numFmt: '#,##0.00' } }, { header: 'Review', key: 'review_status', width: 11 }, { header: 'Evidence file', key: 'file_name', width: 30 }];
-        ev.forEach((e: any) => es.addRow({ ...e, kind: e.kind === 'returned' ? 'Cash returned' : e.kind === 'reimbursed' ? 'Paid back' : 'Spent' }));
+        es.columns = [{ header: 'Advance', key: 'title', width: 30 }, { header: 'Date', key: 'spent_on', width: 13, style: { numFmt: 'd mmm yyyy' } }, { header: 'Type', key: 'kind', width: 14 }, { header: 'Description', key: 'description', width: 36 },
+          { header: 'Currency', key: 'currency', width: 9 }, { header: 'Amount', key: 'amount', width: 15, style: { numFmt: money } }, { header: 'Review', key: 'review_status', width: 11 }, { header: 'Evidence file', key: 'file_name', width: 30 }];
+        ev.forEach((e: any) => es.addRow({ ...e, spent_on: e.spent_on ? new Date(`${String(e.spent_on).slice(0, 10)}T00:00:00Z`) : null, amount: Number(e.amount), review_status: ({ accepted: 'Accepted', rejected: 'Rejected', pending: 'Waiting' } as Record<string, string>)[e.review_status] ?? e.review_status, kind: e.kind === 'returned' ? 'Cash returned' : e.kind === 'reimbursed' ? 'Paid back' : 'Spent' }));
         head(es.getRow(1));
+        print(es);
       }
       res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${name}.xlsx"` });
       await wb.xlsx.write(res);
@@ -129,62 +202,105 @@ export function exportRoutes(app: Express, pool: Pool, auth: RequestHandler, jso
     if (kind === 'pdf') {
       res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${name}.pdf"` });
       // ponytail: built-in Helvetica has no Urdu glyphs; embed a Noto Nastaliq font when Urdu PDFs matter.
-      const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36, bufferPages: true });
+      const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36, bufferPages: true, info: { Title: `${orgName} · ${report.title} report`, Author: preparedBy ?? '', Creator: 'ExpenseChat' } });
       doc.pipe(res);
-      const GREEN = '#1673D9', L = 36, W = 770;
-      doc.rect(0, 0, 842, 70).fill(GREEN);
-      doc.fill('#fff').font('Helvetica-Bold').fontSize(18).text(orgName, L, 16, { width: 500, lineBreak: false, ellipsis: true });
-      doc.font('Helvetica').fontSize(11).text(`${report.title} report`, L, 42);
-      doc.fontSize(9).text(`Period: ${period}`, 500, 20, { width: 306, align: 'right' }).text(`Prepared by ${preparedBy ?? ''} on ${stamp}`, 500, 34, { width: 306, align: 'right' });
-      // summary
-      doc.fill('#171D1A');
-      let y = 84;
-      const box = (label: string, value: string, x: number, w: number) => {
-        doc.rect(x, y, w, 44).fill('#EDF3FA'); doc.fill('#404943').font('Helvetica').fontSize(8).text(label, x + 8, y + 7, { width: w - 16, lineBreak: false, ellipsis: true });
-        doc.fill('#171D1A').font('Helvetica-Bold').fontSize(12).text(value, x + 8, y + 21, { width: w - 16, lineBreak: false, ellipsis: true });
+      const C = { teal: `#${TEAL}`, mist: `#${TEAL_MIST}`, ink: `#${INK}`, muted: `#${MUTED}`, faint: '#8A929C', zebra: '#F6F8FA', rule: '#DDE2E7' };
+      const L = 36, W = 770, BOTTOM = 540;
+      // header band
+      doc.rect(0, 0, 842, 74).fill(C.teal);
+      doc.fill('#fff').font('Helvetica-Bold').fontSize(20).text(orgName, L, 16, { width: 470, lineBreak: false, ellipsis: true });
+      doc.font('Helvetica').fontSize(11).fillOpacity(0.9).text(`${report.title} report`, L, 44, { width: 470 }).fillOpacity(1);
+      doc.fontSize(9).text(`${filters.from ? dayLabel(filters.from) : 'From the beginning'} – ${dayLabel(filters.to || stamp)}`, 500, 22, { width: 306, align: 'right' })
+        .text(`Prepared by ${preparedBy ?? ''} · ${dayLabel(stamp)}`, 500, 37, { width: 306, align: 'right' })
+        .text(`${expenseRows.length} expenses${advanceRows.length ? ` · ${advanceRows.length} advances` : ''}`, 500, 52, { width: 306, align: 'right' });
+      // summary tiles: the total first and largest, then what is still open
+      let y = 90;
+      const tile = (label: string, value: string, x: number, w: number, big = false, color = C.ink) => {
+        doc.roundedRect(x, y, w, 50, 6).fill(big ? C.mist : C.zebra);
+        doc.fill(color).font('Helvetica-Bold').fontSize(big ? 16 : 12).text(value, x + 10, y + 9, { width: w - 20, lineBreak: false, ellipsis: true });
+        doc.fill(C.muted).font('Helvetica').fontSize(8).text(label, x + 10, y + (big ? 32 : 30), { width: w - 20, lineBreak: false, ellipsis: true });
       };
-      const boxes: [string, string][] = [];
-      if (expenseRows.length || !advanceRows.length) boxes.push([`Total expenses (${expenseRows.length})`, `${base_currency} ${fmt(total)}`], ...byStatus.slice(0, 3).map(([st, e]): [string, string] => [`${st} (${e.n})`, `${base_currency} ${fmt(e.total)}`]));
-      if (advanceRows.length) boxes.push([`Advances given (${advanceRows.length})`, `${base_currency} ${fmt(advanceTotal)}`]);
-      if (outstanding) boxes.push(['Advances not accounted for', `${base_currency} ${fmt(outstanding)}`]);
-      const bw = (W - (boxes.length - 1) * 6) / boxes.length;
-      boxes.forEach(([a, b], i) => box(a, b, L + i * (bw + 6), bw));
-      y += 58;
-      // table
-      const cols: [string, number, string, boolean?][] = [['Date', 58, 'entry_date'], ['Type', 46, 'type'], ['Channel', 72, 'channel'], ['Category', 70, 'category'], ['Description', 170, 'desc'],
-        ['By', 84, 'who'], ['Status', 64, 'status'], ['Amount', 76, 'amt', true], ['Paid', 65, 'paid_s', true], ['Outstanding', 65, 'out_s', true]];
+      const tiles: [string, string, boolean?, string?][] = [[`Total expenses · ${expenseRows.length}`, `${base_currency} ${fmt(total)}`, true, C.teal]];
+      byStatus.slice(0, 3).forEach(([st, e]) => tiles.push([`${st} · ${e.n}`, `${base_currency} ${fmt(e.total)}`]));
+      if (advanceRows.length) tiles.push([`Advances given · ${advanceRows.length}`, `${base_currency} ${fmt(advanceTotal)}`]);
+      if (outstanding) tiles.push(['Advances not accounted for', `${base_currency} ${fmt(outstanding)}`, false, `#${STATUS_HEX.needs_info}`]);
+      const tw = (W - (tiles.length - 1) * 8) / tiles.length;
+      tiles.forEach(([lab, val, big, col], i) => tile(lab, val, L + i * (tw + 8), tw, big, col));
+      y += 66;
+      // the ledger
+      const cols: [string, number, string, boolean?][] = [['Ref', 58, 'ref'], ['Date', 64, 'date'], ['Channel', 86, 'channel_path'], ['Category', 72, 'category'],
+        ['Description', 166, 'desc'], ['By', 76, 'who'], ['Status', 66, 'status'], ['Files', 40, 'rc', true], ['Amount', 84, 'amt', true], ['Paid', 58, 'paid_s', true]];
       const header = () => {
-        doc.rect(L, y, W, 18).fill(GREEN); let x = L;
+        doc.rect(L, y, W, 20).fill(C.teal); let x = L;
         doc.fill('#fff').font('Helvetica-Bold').fontSize(8);
-        cols.forEach(([h, w, , right]) => { doc.text(h, x + 4, y + 5, { width: w - 8, align: right ? 'right' : 'left', lineBreak: false }); x += w; });
-        y += 18;
+        cols.forEach(([h, w, , right]) => { doc.text(h, x + 5, y + 6, { width: w - 10, align: right ? 'right' : 'left', lineBreak: false }); x += w; });
+        y += 20;
       };
+      const room = (h: number) => { if (y + h > BOTTOM) { doc.addPage(); y = 36; header(); } };
       header();
       rows.forEach((r: any, i: number) => {
-        if (y > 530) { doc.addPage(); y = 36; header(); }
-        if (i % 2) doc.rect(L, y, W, 16).fill('#F5F9FD');
-        const vals: Record<string, string> = { ...r, desc: [r.title, r.vendor].filter(Boolean).join(' / '), who: r.holder ?? r.payer ?? '', amt: `${r.currency} ${fmt(r.amount)}`, paid_s: fmt(r.paid), out_s: r.outstanding == null ? '' : fmt(r.outstanding) };
+        const lines = r.items.length > 1 ? r.items.length : 0, h = 18 + lines * 12;
+        room(h);
+        if (i % 2) doc.rect(L, y, W, h).fill(C.zebra);
+        const desc = [r.kind === 'advance' ? 'Advance' : '', r.title, r.vendor && r.vendor !== r.title ? r.vendor : ''].filter(Boolean).join(' · ');
+        const vals: Record<string, string> = { ...r, date: dayLabel(r.entry_date), desc, rc: r.receipts ? String(r.receipts) : '–', who: r.holder ?? r.payer ?? '',
+          amt: `${r.currency} ${fmt(r.amount)}`, paid_s: Number(r.paid) ? fmt(r.paid) : '' };
         let x = L;
-        doc.fill('#171D1A').font('Helvetica').fontSize(8);
-        cols.forEach(([, w, k, right]) => { doc.text(String(vals[k] ?? ''), x + 4, y + 4, { width: w - 8, align: right ? 'right' : 'left', lineBreak: false, ellipsis: true }); x += w; });
-        y += 16;
+        cols.forEach(([, w, k, right]) => {
+          const isStatus = k === 'status';
+          doc.fill(isStatus ? `#${STATUS_HEX[r.raw_status] ?? MUTED}` : k === 'ref' ? C.faint : C.ink).font(isStatus || k === 'amt' ? 'Helvetica-Bold' : 'Helvetica').fontSize(8)
+            .text(String(vals[k] ?? ''), x + 5, y + 5, { width: w - 10, height: 10, align: right ? 'right' : 'left', lineBreak: false, ellipsis: true });
+          x += w;
+        });
+        // line items under their expense, indented, with their own amounts
+        const dx = L + cols.slice(0, 4).reduce((a, c) => a + c[1], 0), ax = L + cols.slice(0, 8).reduce((a, c) => a + c[1], 0);
+        if (lines) r.items.forEach((it: Item, j: number) => {
+          const iy = y + 17 + j * 12;
+          doc.fill(C.muted).font('Helvetica').fontSize(7.5).text(`${it.qty > 1 ? `${it.qty} × ` : ''}${it.description}`, dx + 14, iy, { width: 150, height: 10, lineBreak: false, ellipsis: true })
+            .text(fmt(it.amount * it.qty), ax + 5, iy, { width: 74, align: 'right', lineBreak: false });
+        });
+        y += h;
       });
-      if (!rows.length) { doc.fill('#404943').font('Helvetica').fontSize(10).text('No entries match this report.', L, y + 10); y += 30; }
-      if (y > 480) { doc.addPage(); y = 36; }
-      doc.rect(L, y, W, 18).fill('#E1EFFF');
-      doc.fill('#171D1A').font('Helvetica-Bold').fontSize(9).text(`Total expenses: ${base_currency} ${fmt(total)}${advanceRows.length ? `      Total advances: ${base_currency} ${fmt(advanceTotal)}` : ''}`, L + 4, y + 5, { width: W - 8, align: 'right' });
-      y += 52;
+      if (!rows.length) { doc.fill(C.muted).font('Helvetica').fontSize(10).text('No entries match this report.', L, y + 10); y += 30; }
+      room(24);
+      doc.rect(L, y, W, 22).fill(C.mist);
+      doc.fill(C.ink).font('Helvetica-Bold').fontSize(9.5).text(`Total expenses  ${base_currency} ${fmt(total)}${advanceRows.length ? `        Advances  ${base_currency} ${fmt(advanceTotal)}` : ''}`, L + 5, y + 7, { width: W - 10, align: 'right' });
+      y += 40;
+      // where the money went: by category and by person, side by side
+      const mini = (title: string, data: [string, { n: number; total: number }][], x: number, w: number, top: number) => {
+        let yy = top;
+        doc.fill(C.ink).font('Helvetica-Bold').fontSize(10).text(title, x, yy); yy += 18;
+        data.slice(0, 8).forEach(([k, e]) => {
+          const share = total ? e.total / total : 0;
+          doc.fill(C.ink).font('Helvetica').fontSize(8.5).text(k, x, yy, { width: w * 0.42, lineBreak: false, ellipsis: true });
+          doc.rect(x + w * 0.44, yy + 2, Math.max(2, w * 0.3 * share), 6).fill(C.teal);
+          doc.fill(C.muted).text(`${Math.round(share * 100)}%`, x + w * 0.44 + w * 0.3 + 4, yy, { width: 28, lineBreak: false });
+          doc.fill(C.ink).font('Helvetica-Bold').text(fmt(e.total), x + w * 0.8, yy, { width: w * 0.2, align: 'right', lineBreak: false });
+          yy += 15;
+        });
+        return yy;
+      };
+      const need = 30 + Math.min(8, Math.max(byCategory.length, byPerson.length)) * 15;
+      if (expenseRows.length) {
+        if (y + need > BOTTOM) { doc.addPage(); y = 36; }
+        const end = Math.max(mini('By category', byCategory, L, 360, y), mini('By person', byPerson, L + 410, 360, y));
+        y = end + 10;
+      }
       // sign-off
+      if (y + 36 > 566) { doc.addPage(); y = 60; } // the sign-off fits down to just above the footer
+      doc.page.margins.bottom = 0; // lines and labels may sit below the text area; don't let them start new pages
       ['Prepared by', 'Reviewed by', 'Approved by'].forEach((label, i) => {
         const x = L + i * 260;
-        doc.moveTo(x, y).lineTo(x + 220, y).strokeColor('#707973').stroke();
-        doc.fill('#404943').font('Helvetica').fontSize(8).text(label, x, y + 5);
+        doc.moveTo(x, y + 20).lineTo(x + 220, y + 20).lineWidth(0.6).strokeColor(C.faint).stroke();
+        doc.fill(C.muted).font('Helvetica').fontSize(8).text(label, x, y + 25);
       });
       const pages = doc.bufferedPageRange();
       for (let i = 0; i < pages.count; i++) {
         doc.switchToPage(i);
         doc.page.margins.bottom = 0; // footer sits below the text area; without this it spills onto a blank page
-        doc.fill('#707973').font('Helvetica').fontSize(8).text(`Page ${i + 1} of ${pages.count}`, L, 572, { width: W, align: 'right', lineBreak: false });
+        doc.fill(C.faint).font('Helvetica').fontSize(7.5)
+          .text(`${orgName} · ${report.title} report · generated by ExpenseChat on ${dayLabel(stamp)}`, L, 572, { width: W / 2, lineBreak: false })
+          .text(`Page ${i + 1} of ${pages.count}`, L + W / 2, 572, { width: W / 2, align: 'right', lineBreak: false });
       }
       doc.end();
       return;
