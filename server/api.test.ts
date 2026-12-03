@@ -22,6 +22,7 @@ if (url.startsWith('sqlite:')) {
   await c.end();
 }
 
+process.env.FX_URL = 'off'; // tests never call the live rate service
 const { openDb, createApp, signToken } = await import('./app.ts');
 const pool = await openDb(url);
 const server = createApp(pool).listen(0);
@@ -729,4 +730,20 @@ test('payout: one person paid for everything approved, under one reference, with
   assert.equal((await ok(tok.head, 'GET', `/channels/${c}/payouts`)).length, 0);
   const csv = await (await fetch((await ok(tok.head, 'POST', '/export-link', { kind: 'csv', channel: c, payout: 'TXN-77' })).url)).text();
   assert.ok(csv.includes('P100') && csv.includes('P250'));
+});
+
+test('foreign-currency expense: approval fetches today\'s rate when none was typed in, and records it', async () => {
+  const fx = createServer((rq, rs) => { rs.setHeader('Content-Type', 'application/json'); rs.end(JSON.stringify({ rates: rq.url!.includes('USD') ? { PKR: 278.5 } : {} })); }).listen(0);
+  process.env.FX_URL = `http://127.0.0.1:${(fx.address() as AddressInfo).port}/latest/{from}`;
+  try {
+    const { id } = await ok(tok.mem, 'POST', `/channels/${ch}/threads`, { title: 'Hotel', amount: 100, currency: 'USD', expense_date: new Date().toISOString().slice(0, 10) });
+    await ok(tok.mem, 'POST', `/threads/${id}/transition`, { to: 'submitted' });
+    await ok(tok.head, 'POST', `/threads/${id}/transition`, { to: 'approved' });
+    assert.equal(Number((await ok(tok.head, 'GET', `/threads/${id}`)).fx_rate), 278.5);
+    assert.ok((await ok(tok.head, 'GET', `/threads/${id}/messages`)).some((m: any) => /1 USD = 278\.5 PKR/.test(m.body)));
+    // a currency the service doesn't know: still asks for a rate by hand
+    const b = await ok(tok.mem, 'POST', `/channels/${ch}/threads`, { title: 'Taxi', amount: 5, currency: 'XYZ', expense_date: new Date().toISOString().slice(0, 10) });
+    await ok(tok.mem, 'POST', `/threads/${b.id}/transition`, { to: 'submitted' });
+    assert.equal((await call(tok.head, 'POST', `/threads/${b.id}/transition`, { to: 'approved' })).status, 400);
+  } finally { process.env.FX_URL = 'off'; fx.close(); }
 });

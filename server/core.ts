@@ -533,6 +533,24 @@ export async function runDaily(pool: Pool, today = new Date().toISOString().slic
   for (const a of late) await notify(pool, [a.assigned_to ?? a.created_by, ...(await approverIds(pool, a.channel_id))], '', a.id, 'reminder', `Reminder: evidence is overdue for ${a.title ?? 'an advance'}`);
 }
 
+const fxCache = new Map<string, { day: string; rate: number }>();
+/** Today's rate from a free public service (only the two currency codes are sent); null when it can't be reached. FX_URL overrides it ('off' disables). */
+export async function fxRate(from: string, to: string): Promise<number | null> {
+  const src = process.env.FX_URL ?? 'https://open.er-api.com/v6/latest/{from}';
+  if (src === 'off') return null;
+  const day = new Date().toISOString().slice(0, 10), key = `${src}|${from}>${to}`, hit = fxCache.get(key);
+  if (hit?.day === day) return hit.rate;
+  try {
+    const url = src.replace('{from}', encodeURIComponent(from));
+    const j = await (await fetch(url, { signal: AbortSignal.timeout(5000) })).json() as { rates?: Record<string, number> };
+    const rate = Number(j.rates?.[to]);
+    if (!(rate > 0)) return null;
+    const r = Math.round(rate * 1e6) / 1e6;
+    fxCache.set(key, { day, rate: r });
+    return r;
+  } catch { return null; }
+}
+
 export async function transition(pool: Pool, uid: string, threadId: string, to: Status, comment?: string | null) {
   return tx(pool, async c => {
     const t = await one(c, 'SELECT * FROM threads WHERE id = ? FOR UPDATE', [threadId]);
@@ -559,8 +577,14 @@ export async function transition(pool: Pool, uid: string, threadId: string, to: 
       if (routed.length) await notify(c, routed, uid, threadId, 'approval_request', `${await userName(c, uid)} sent you line items to approve on ${t.title ?? t.vendor ?? 'an expense'}`);
     }
     if (to === 'submitted' && !ch.approval_required) to = 'approved';
-    if (to === 'approved' && t.currency !== ch.base_currency && !(Number(t.fx_rate) > 0))
-      fail(400, `set the exchange rate ${t.currency} → ${ch.base_currency} before approving`);
+    if (to === 'approved' && t.currency !== ch.base_currency && !(Number(t.fx_rate) > 0)) {
+      // no rate typed in: take today's, record it on the expense (approval fixes it from here on), say so in the thread
+      const rate = await fxRate(t.currency, ch.base_currency);
+      if (!rate) fail(400, `set the exchange rate ${t.currency} → ${ch.base_currency} before approving (today's rate could not be fetched)`);
+      await c.query('UPDATE threads SET fx_rate = ? WHERE id = ?', [rate, threadId]);
+      t.fx_rate = rate;
+      await systemMessage(c, threadId, `Exchange rate 1 ${t.currency} = ${rate} ${ch.base_currency} (today's rate, fixed at approval)`);
+    }
     const actor = await userName(c, uid);
     const note = comment?.trim() ? `: ${comment.trim()}` : '';
 
