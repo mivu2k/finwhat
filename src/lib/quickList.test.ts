@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseQuickList } from './quickList.ts';
+import { parseQuickList, quickMeta } from './quickList.ts';
 
 test('quick list: amount last or first, currency words, thousands, bad lines kept', () => {
   const r = parseQuickList('lunch 400\ntraveling 600\n\n600 taxi\nHotel - Rs 12,500.50\nfuel 2k\njust words\nbus 0');
@@ -8,4 +8,12 @@ test('quick list: amount last or first, currency words, thousands, bad lines kep
     { description: 'Lunch', amount: 400 }, { description: 'Traveling', amount: 600 }, { description: 'Taxi', amount: 600 },
     { description: 'Hotel', amount: 12500.5 }, { description: 'Fuel', amount: 2000 }]);
   assert.deepEqual(r.bad, ['just words', 'bus 0']);
+});
+
+test('quick line extras: date words, payment method, category name', () => {
+  const m = quickMeta('fuel 2k yesterday cash', '2026-12-03', [{ id: 'c1', name: 'Fuel' }]);
+  assert.deepEqual([m.rest, m.date, m.method, m.category_id], ['fuel 2k', '2026-12-02', 'cash', 'c1']);
+  assert.equal(quickMeta('lunch 400 28 nov jazzcash', '2026-12-03').date, '2026-11-28');
+  assert.equal(quickMeta('lunch 400 jazzcash', '2026-12-03').method, 'wallet');
+  assert.deepEqual(parseQuickList(quickMeta('taxi 600 kal card', '2026-12-03').rest).items, [{ description: 'Taxi', amount: 600 }]);
 });

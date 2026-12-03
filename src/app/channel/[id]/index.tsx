@@ -8,9 +8,9 @@ import { useChannel } from '../../../lib/useChannel';
 import { useUserId } from '../../../lib/auth';
 import { useT } from '../../../lib/i18n';
 import { isApprover, type Status } from '../../../lib/workflow';
-import { Press, Button, Field, Skeleton, Alert, Chips, Empty, IconButton, Screen, Sheet, inset, raised, useTheme } from '../../../lib/ui';
+import { Press, Button, Field, Skeleton, Alert, Chips, Empty, IconButton, Screen, Sheet, inset, okToSubmit, raised, useTheme } from '../../../lib/ui';
 import { FeedMessage } from '../../../components/FeedMessage';
-import { parseQuickList } from '../../../lib/quickList';
+import { parseQuickList, quickMeta } from '../../../lib/quickList';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -66,15 +66,21 @@ export default function ChannelThreads() {
   async function quickSend() {
     const text = quick.trim();
     if (!text || busy) return;
-    const { items, bad } = parseQuickList(text.replace(/,/g, '\n').replace(/(\d)\n(\d{3}\b)/g, '$1,$2'));
+    const today = new Date().toISOString().slice(0, 10);
+    const cats = channel ? await api<{ id: string; name: string }[]>('GET', `/workspaces/${channel.workspace_id}/categories`).catch(() => []) : [];
+    const meta = quickMeta(text, today, cats); // "fuel 2k yesterday cash" -> date, paid with, category
+    const { items, bad } = parseQuickList(meta.rest.replace(/,/g, '\n').replace(/(\d)\n(\d{3}\b)/g, '$1,$2'));
     if (!items.length || bad.length) return Alert.alert('Add an amount', `Write what and how much, like "lunch 400".${bad.length ? `\nNo amount found in: ${bad.join(', ')}` : ''}`);
     const threadId = uuid();
     const body = items.length === 1 ? { title: items[0].description, amount: items[0].amount }
       : { title: items.map(i => i.description).join(', ').slice(0, 120), line_items: items.map(i => ({ description: i.description, amount: i.amount })) };
     setBusy(true);
     try {
-      const r = await send('POST', `/channels/${id}/threads`, { ...body, id: threadId, currency: channel?.base_currency, source_type: 'form', expense_date: new Date().toISOString().slice(0, 10) });
-      await send('POST', `/threads/${threadId}/transition`, { to: 'submitted' }).catch(e => Alert.alert('Saved as a draft', errMsg(e)));
+      const r = await send('POST', `/channels/${id}/threads`, { ...body, id: threadId, currency: channel?.base_currency, source_type: 'form',
+        expense_date: meta.date ?? today, payment_method: meta.method, category_id: meta.category_id });
+      // same duplicate check as the form: a match asks before submitting, and Cancel leaves a draft
+      if (r.queued || (await okToSubmit(threadId, tr)))
+        await send('POST', `/threads/${threadId}/transition`, { to: 'submitted' }).catch(e => Alert.alert('Saved as a draft', errMsg(e)));
       setQuick('');
       if (r.queued) Alert.alert(tr('Offline: will sync when back online'));
       fetchPage(0); loadCounts();

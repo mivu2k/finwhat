@@ -20,3 +20,24 @@ export function parseQuickList(text: string): { items: QuickItem[]; bad: string[
   }
   return { items, bad };
 }
+
+/** The extras a quick line can carry besides "what amount": when, how it was paid, and a category named in it.
+ * Returns the text with those words taken out, so they don't end up in item descriptions. */
+const METHOD: [RegExp, string][] = [[/\b(cash|naqad)\b/i, 'cash'], [/\b(card|visa|master ?card|debit|credit)\b/i, 'card'],
+  [/\b(bank|transfer|ibft|online)\b/i, 'bank_transfer'], [/\b(jazz ?cash|easy ?paisa|wallet|sadapay|nayapay)\b/i, 'wallet']];
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+export function quickMeta(text: string, today: string, categories: { id: string; name: string }[] = []) {
+  let rest = text, date: string | null = null, method: string | null = null, category_id: string | null = null;
+  const shift = (days: number) => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - days); return d.toISOString().slice(0, 10); };
+  const take = (re: RegExp) => { const m = rest.match(re); if (m) rest = rest.replace(re, ' '); return m; };
+  if (take(/\b(yesterday|kal)\b/i)) date = shift(1);
+  else if (take(/\b(today|aaj)\b/i)) date = today;
+  else {
+    const m = take(/\b(\d{1,2})[\s-]*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i);
+    if (m) date = `${today.slice(0, 4)}-${String(MONTHS.indexOf(m[2].toLowerCase()) + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  }
+  for (const [re, v] of METHOD) if (take(re)) { method = v; break; }
+  const cat = categories.find(c => new RegExp(`\\b${c.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(rest));
+  if (cat) category_id = cat.id;
+  return { rest: rest.replace(/[ \t]{2,}/g, ' ').trim(), date, method, category_id };
+}
