@@ -1,0 +1,185 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T17:51:31.115632Z",
+  "title": "Design System: ExpenseChat",
+  "extensions": {
+    "colorMeta": {
+      "ledger-teal": {
+        "role": "primary",
+        "displayName": "Ledger Teal",
+        "tonalRamp": [
+          "#062E2A",
+          "#0B524D",
+          "#0F766E",
+          "#14958A",
+          "#3CC4B4",
+          "#7FDCCF",
+          "#BFEDE6",
+          "#E8F8F5"
+        ]
+      },
+      "morning-paper": {
+        "role": "neutral",
+        "displayName": "Morning Paper",
+        "tonalRamp": [
+          "#1B2028",
+          "#2C333D",
+          "#4A525C",
+          "#727B86",
+          "#A9B2BC",
+          "#D3D9E0",
+          "#EEF2F6",
+          "#F8FAFC"
+        ]
+      },
+      "night-ink-ground": {
+        "role": "neutral",
+        "displayName": "Night Ink Ground",
+        "tonalRamp": [
+          "#06080B",
+          "#0D1117",
+          "#161B22",
+          "#1B2028",
+          "#2C333D",
+          "#4A525C",
+          "#868E97",
+          "#AEB5BD"
+        ]
+      }
+    },
+    "shadows": [
+      {
+        "name": "glass-pane",
+        "value": "inset 0 1px 0 rgba(255,255,255,0.85), 0 6px 24px rgba(31,41,80,0.14)",
+        "purpose": "Default Glassmorphism card, with backdrop-filter: blur(18px) saturate(160%) on web."
+      },
+      {
+        "name": "neumorph-pair",
+        "value": "6px 6px 12px rgba(0,0,0,0.16), -6px -6px 12px rgba(255,255,255,0.9)",
+        "purpose": "Neumorphism raised surface (light)."
+      },
+      {
+        "name": "material-elevation",
+        "value": "0 1px 4px rgba(0,0,0,0.20), 0 2px 6px rgba(0,0,0,0.12)",
+        "purpose": "Material raised surface."
+      }
+    ],
+    "motion": [
+      {
+        "name": "press-spring",
+        "value": "spring speed 28, bounciness 0-3, scale 0.97-0.99",
+        "purpose": "Every pressable; per-style feel."
+      },
+      {
+        "name": "tab-flow",
+        "value": "layout spring 300ms, damping 0.9",
+        "purpose": "Active tab pill moving to the tapped tab."
+      },
+      {
+        "name": "field-drift",
+        "value": "sine in-out, 9-14s loops, translate ±110px, scale 1-1.18",
+        "purpose": "Glass backdrop colour fields."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "wide",
+        "value": "768px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main action on a screen.",
+      "html": "<button class=\"ds-btn-primary\">Create &amp; submit</button>",
+      "css": ".ds-btn-primary{background:#0F766E;color:#fff;height:52px;padding:0 20px;border:0;border-radius:14px;font:700 15px system-ui;transition:transform .15s} .ds-btn-primary:hover{background:#0B524D} .ds-btn-primary:active{transform:scale(.97)} .ds-btn-primary:focus-visible{outline:2px solid #0F766E;outline-offset:2px}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Secondary action on a glass surface.",
+      "html": "<button class=\"ds-btn-ghost\">Save draft</button>",
+      "css": ".ds-btn-ghost{background:rgba(255,255,255,.52);color:#0F766E;height:52px;padding:0 20px;border:1px solid rgba(255,255,255,.85);border-radius:14px;font:700 15px system-ui;box-shadow:inset 0 1px 0 rgba(255,255,255,.85),0 5px 20px rgba(31,41,80,.14);backdrop-filter:blur(18px)} .ds-btn-ghost:active{transform:scale(.97)} .ds-btn-ghost:focus-visible{outline:2px solid #0F766E;outline-offset:2px}"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Filters and choices; selected is inset with a check.",
+      "html": "<span class=\"ds-chip\">Pending (2)</span><span class=\"ds-chip ds-on\">✓ All</span>",
+      "css": ".ds-chip{display:inline-flex;align-items:center;height:40px;padding:0 14px;margin:4px;border-radius:999px;background:rgba(255,255,255,.52);border:1px solid rgba(255,255,255,.85);color:#14171B;font:600 13px system-ui} .ds-chip.ds-on{background:rgba(255,255,255,.34);color:#0F766E;font-weight:700}"
+    },
+    {
+      "name": "Status Pill",
+      "kind": "custom",
+      "description": "Dot and label on a tint of the status hue.",
+      "html": "<span class=\"ds-pill\"><i></i>Submitted</span>",
+      "css": ".ds-pill{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;background:#3B7DD81F;color:#3268B8;font:700 12px system-ui} .ds-pill i{width:6px;height:6px;border-radius:3px;background:#3B7DD8}"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Inset field with a leading icon.",
+      "html": "<input class=\"ds-input\" placeholder=\"Shop, person or company\">",
+      "css": ".ds-input{height:52px;padding:0 14px;border-radius:14px;border:1.5px solid rgba(255,255,255,.85);background:rgba(255,255,255,.34);font:400 16px system-ui;color:#14171B} .ds-input:focus-visible{outline:none;border-color:#0F766E}"
+    },
+    {
+      "name": "Glass Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Frosted pane; the amount is the largest text.",
+      "html": "<div class=\"ds-card\"><b>2 expenses</b><span>waiting for your approval</span></div>",
+      "css": ".ds-card{display:flex;flex-direction:column;gap:2px;padding:16px;border-radius:20px;background:rgba(255,255,255,.52);border:1px solid rgba(255,255,255,.85);box-shadow:inset 0 1px 0 rgba(255,255,255,.85),0 6px 24px rgba(31,41,80,.14);backdrop-filter:blur(18px) saturate(160%);font-family:system-ui} .ds-card b{font-size:30px;font-weight:800;letter-spacing:-.5px;color:#14171B} .ds-card span{font-size:14px;color:#4A525C}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Frosted Ledger",
+    "overview": "ExpenseChat keeps money serious and the interface quiet. Every expense is a thread in a channel; the screen's job is to show what is owed, what is waiting and what to do next, in large clear numbers. The default world is frosted glass over a slowly drifting field of soft colour.",
+    "keyCharacteristics": [
+      "Money first: amounts are the largest type on any card, tabular numerals.",
+      "One accent per screen, carried by the primary action and the active tab.",
+      "Status colours are fixed across every theme so everyone reads them alike.",
+      "Surfaces are styled through two helpers only: raised (cards, buttons, chips) and inset (fields, selected or pressed).",
+      "Motion is small and damped: presses sink 2–3% and settle without bounce."
+    ],
+    "rules": [
+      {
+        "name": "The Fixed Status Rule",
+        "body": "Status colours never follow the theme, accent or palette. In dark mode only their label is lifted toward white (40%) so it reads; the hue stays.",
+        "section": "colors"
+      },
+      {
+        "name": "The Base Decides Rule",
+        "body": "With a palette on, light or dark comes from the palette's base colour, not from the mode setting.",
+        "section": "colors"
+      },
+      {
+        "name": "The Number Is The Headline Rule",
+        "body": "On any card that carries money, the amount is the largest thing on it. A label goes under the number, never above it.",
+        "section": "typography"
+      },
+      {
+        "name": "The Moving Field Rule",
+        "body": "Glass needs something to frost: three soft colour fields drift on 9–14s loops behind the content. They are off when the system asks for reduced motion.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do style every surface through the raised and inset helpers so all seven styles keep working.",
+      "Do make the amount the largest text on any money card.",
+      "Do keep touch targets at least 44px.",
+      "Do keep motion damped: press scale 0.97–0.99, no visible bounce, entrance travel 6px or less."
+    ],
+    "donts": [
+      "Don't put a coloured bar down one side of a card; use a full tinted border or a tint.",
+      "Don't put a small label above a heading or number; it goes underneath.",
+      "Don't change status colours per theme.",
+      "Don't add a string suffix to a colour token to make it translucent (token + 'AA'); tokens may already be rgba on Glass. Use a dedicated tint token."
+    ]
+  }
+}
