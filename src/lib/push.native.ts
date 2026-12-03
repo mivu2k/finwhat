@@ -18,7 +18,7 @@ export async function registerPush() {
       Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }) });
       Notifications.addNotificationResponseReceivedListener(r => {
         const id = r.notification.request.content.data?.threadId;
-        if (id) router.push(`/thread/${id}`);
+        router.push(id ? `/thread/${id}` : '/search');
       });
     }
     if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync('default', { name: 'Expense alerts', importance: Notifications.AndroidImportance.HIGH });

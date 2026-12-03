@@ -41,6 +41,7 @@ const activeDelegation = (ch: string, to: string) => `EXISTS (SELECT 1 FROM dele
 export const visibleSql = (a = 't') => `EXISTS (SELECT 1 FROM channel_members vm WHERE vm.channel_id = ${a}.channel_id AND vm.user_id = ? AND (
   vm.role IN ('owner','approver') OR vm.record_scope = 'all' OR ${a}.created_by = vm.user_id OR ${a}.assigned_to = vm.user_id
   OR (vm.record_scope = 'selected' AND EXISTS (SELECT 1 FROM scope_users su WHERE su.channel_id = vm.channel_id AND su.user_id = vm.user_id AND su.can_see IN (${a}.created_by, ${a}.assigned_to)))
+  OR EXISTS (SELECT 1 FROM thread_messages mm WHERE mm.thread_id = ${a}.id AND mm.mentions LIKE CONCAT('%"', vm.user_id, '"%'))
   OR ${activeDelegation('vm.channel_id', 'vm.user_id')}))`;
 export const channelRole = async (db: Q, uid: string, channelId: string) => {
   const role = await realRole(db, uid, channelId);

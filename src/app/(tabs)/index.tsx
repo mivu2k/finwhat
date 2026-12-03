@@ -1,9 +1,10 @@
-import { useCallback, useState } from 'react';
-import { SectionList, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Platform, SectionList, Text, TextInput, View } from 'react-native';
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api, errMsg } from '../../lib/api';
+import { api, errMsg, type Thread } from '../../lib/api';
+import { ThreadRow } from '../../components/ThreadRow';
 import { useT } from '../../lib/i18n';
 import { Press, Alert, Avatar, BottomSheet, Button, Chips, Empty, Field, HeroPanel, IconButton, Screen, SectionTitle, Sheet, Skeleton, StatusPill, ago, money, radius, shadow, useTheme } from '../../lib/ui';
 import type { Status } from '../../lib/workflow';
@@ -22,6 +23,14 @@ export default function Channels() {
   const [creating, setCreating] = useState<null | { kind: 'workspace' } | { kind: 'join' } | { kind: 'channel'; ws: WS }>(null);
   const [name, setName] = useState('');
   const [filter, setFilter] = useState<'all' | 'pending' | 'unpaid'>('all');
+  const [q, setQ] = useState('');
+  const [found, setFound] = useState<Thread[] | null>(null);
+  useEffect(() => { // search as you type, a moment after the last key
+    if (!q.trim()) { setFound(null); return; }
+    setFound(null);
+    const h = setTimeout(() => api<Thread[]>('GET', `/search?q=${encodeURIComponent(q.trim())}&limit=30`).then(setFound).catch(() => setFound([])), 250);
+    return () => clearTimeout(h);
+  }, [q]);
   const [wsMenu, setWsMenu] = useState<WS | null>(null);
 
   const load = useCallback(async () => {
@@ -63,7 +72,7 @@ export default function Channels() {
         </>}
       </BottomSheet>
       <SectionList
-        sections={data.map(w => {
+        sections={q.trim() ? [] : data.map(w => {
           const shown = w.channels.filter(c => filter === 'all' || (filter === 'pending' ? Number(c.pending_count) > 0 : Number(c.unpaid_count) > 0));
           const has = new Set(shown.map(c => c.id));
           // each sub-channel directly under its parent (at top level if the parent isn't visible to this person)
@@ -73,7 +82,7 @@ export default function Channels() {
         stickySectionHeadersEnabled={false}
         contentContainerStyle={{ paddingBottom: 24 }}
         ListHeaderComponent={
-          <View style={{ paddingHorizontal: 16, gap: 14 }}>
+          <View style={{ paddingHorizontal: 16, gap: 14, paddingTop: t.style === 'neumorph' ? 16 : 4 }}>
             <HeroPanel>
               <Press accessibilityRole="link" disabled={!waiting} onPress={() => router.push('/search')} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 <View style={{ flex: 1, gap: 2 }}>
@@ -82,12 +91,14 @@ export default function Channels() {
                 </View>
                 {waiting > 0 && <Ionicons name="chevron-forward-circle" size={30} color={t.primary} />}
               </Press>
-              <Press accessibilityRole="search" accessibilityLabel="Search expenses" onPress={() => router.push('/search')}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: t.card, borderRadius: radius.md, paddingHorizontal: 14, height: 48 }}>
+              {/* search right here; the filter icon opens the full search with views and filters */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: t.card, borderRadius: radius.md, paddingLeft: 14, height: 48 }}>
                 <Ionicons name="search" size={20} color={t.muted} />
-                <Text style={{ color: t.faint, flex: 1 }} numberOfLines={1}>Search vendors, notes, transcripts…</Text>
-                <Ionicons name="options-outline" size={20} color={t.primary} />
-              </Press>
+                <TextInput value={q} onChangeText={setQ} placeholder="Search vendors, notes, transcripts…" placeholderTextColor={t.faint} returnKeyType="search"
+                  accessibilityLabel="Search expenses" style={[{ flex: 1, color: t.text, fontSize: 15, height: 48 }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null]} />
+                {q ? <IconButton name="close-circle" size={20} color={t.faint} label="Clear search" onPress={() => setQ('')} />
+                  : <IconButton name="options-outline" size={20} color={t.primary} label="Search with filters" onPress={() => router.push('/search')} />}
+              </View>
             </HeroPanel>
             <Chips value={filter} onChange={f => setFilter(f ?? 'all')} options={[{ id: 'all', name: 'All' },
               { id: 'pending', name: `Pending (${all.reduce((n, c) => n + Number(c.pending_count || 0), 0)})` }, { id: 'unpaid', name: `Unpaid (${all.reduce((n, c) => n + Number(c.unpaid_count || 0), 0)})` }]} />
@@ -121,7 +132,12 @@ export default function Channels() {
             </View>
           </Press>
         )}
-        ListEmptyComponent={loaded ? (
+        ListEmptyComponent={q.trim() ? (
+          <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+            {found === null ? <Skeleton rows={2} /> : found.length ? found.map(x => <ThreadRow key={x.id} item={x} showChannel />)
+              : <Empty icon="search-outline" title="No matches" hint="Try another word, or open the filters for dates and amounts." />}
+          </View>
+        ) : loaded ? (
           <View style={{ gap: 16, paddingHorizontal: 20 }}>
             <Empty icon="chatbubbles-outline" title="No channels yet" hint="Create a workspace for your organization, or ask a channel owner to add you." />
             <Button icon="business-outline" title={tr('Create workspace')} onPress={() => setCreating({ kind: 'workspace' })} />

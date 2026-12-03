@@ -23,6 +23,7 @@ export default function Alerts() {
   async function open(n: N) {
     if (!n.read_at) api('POST', '/notifications/read', { ids: [n.id] }).then(load).catch(() => {});
     if (n.thread_id) router.push(`/thread/${n.thread_id}`);
+    else router.push('/search'); // reminders cover several expenses: open the list of what waits for you
   }
 
   return (

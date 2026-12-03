@@ -500,6 +500,11 @@ test('record scope: own / selected hide others everywhere; only owner or admin c
   await ok(own.token, 'PATCH', `/channels/${cid}/members/${b.user.id}/scope`, { scope: 'own' });
   await ok(own.token, 'POST', `/channels/${cid}/threads`, { kind: 'advance', title: 'ForBo', amount: 5, currency: 'PKR', assigned_to: b.user.id });
   assert.deepEqual(await feed(b), ['BoItem', 'ForBo']);
+  // @mentioned in someone else's thread: with scope "own" they still see that one thread
+  await ok(own.token, 'POST', `/threads/${tc}/messages`, { body: `@${b.user.email.split('@')[0]} please check this` });
+  assert.deepEqual(await feed(b), ['BoItem', 'CyItem', 'ForBo']);
+  await ok(b.token, 'GET', `/threads/${tc}`);
+  await denied(a.token, 'GET', `/threads/${tc}`);                     // a was not mentioned
 });
 
 test('voice upload accepted; stale offline edit rejected', async () => {
