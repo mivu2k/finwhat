@@ -894,6 +894,32 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
       paid_total: payments.reduce((s, p) => s + Number(p.amount), 0) };
   } },
   { m: 'POST', p: '/threads/:id/settlements/:sid/review', h: async req => reviewSettlement(pool, req.uid, req.params.id, req.params.sid, req.body) },
+  // Payouts: pay one person everything approved for them in a channel, in one go, under one reference
+  { m: 'GET', p: '/channels/:id/payouts', h: async req => {
+    if (!isApprover(await channelRole(pool, req.uid, req.params.id as string))) fail(403, 'only approvers can pay out');
+    return rows(pool, `SELECT u.id AS user_id, u.full_name, u.email, t.currency, COUNT(*) AS n,
+        SUM(t.amount - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.thread_id = t.id), 0)) AS due
+      FROM threads t JOIN users u ON u.id = t.created_by
+      WHERE t.channel_id = ? AND t.kind = 'expense' AND t.status IN ('approved','unpaid')
+      GROUP BY u.id, u.full_name, u.email, t.currency HAVING due > 0.005 ORDER BY due DESC`, [req.params.id]);
+  } },
+  { m: 'POST', p: '/channels/:id/payouts', h: async req => {
+    const cid = req.params.id as string;
+    if (!isApprover(await channelRole(pool, req.uid, cid))) fail(403, 'only approvers can pay out');
+    const who = String(req.body?.user_id ?? ''), method = req.body?.method;
+    if (!['cash', 'bank_transfer', 'card', 'wallet'].includes(method)) fail(400, 'bad payment method');
+    const reference = String(req.body?.reference ?? '').trim().slice(0, 120)
+      || `PO-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${newId().slice(0, 4).toUpperCase()}`;
+    const due = await rows(pool, `SELECT t.id, t.currency, t.amount - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.thread_id = t.id), 0) AS left_
+      FROM threads t WHERE t.channel_id = ? AND t.created_by = ? AND t.kind = 'expense' AND t.status IN ('approved','unpaid') ORDER BY t.created_at`, [cid, who]);
+    const paid: string[] = []; let total = 0;
+    for (const d of due) if (Number(d.left_) > 0.005) { // each payment keeps addPayment's own checks
+      await addPayment(pool, req.uid, d.id, { amount: Number(d.left_), method, reference });
+      paid.push(d.id); total += Number(d.left_);
+    }
+    if (!paid.length) fail(400, 'nothing approved is waiting to be paid for this person');
+    return { reference, count: paid.length, total: Math.round(total * 100) / 100, currency: due[0].currency };
+  } },
   { m: 'POST', p: '/threads/bulk-transition', h: async req => {
     const ids: string[] = Array.isArray(req.body?.ids) ? req.body.ids.slice(0, 50).map(String) : [];
     if (!['approved', 'rejected'].includes(req.body?.to)) fail(400, 'bulk action must be approve or reject');

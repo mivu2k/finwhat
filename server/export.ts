@@ -110,6 +110,7 @@ export function exportRoutes(app: Express, pool: Pool, auth: RequestHandler, jso
     if (filters.to) { where.push(`${day} <= ?`); params.push(filters.to); }
     if (filters.category) { where.push('t.category_id = ?'); params.push(filters.category); }
     if (filters.member) { where.push('t.created_by = ?'); params.push(filters.member); }
+    if (filters.payout) { where.push('EXISTS (SELECT 1 FROM payments pp WHERE pp.thread_id = t.id AND pp.reference = ?)'); params.push(filters.payout); } // a payout slip
     if (report.advances) where.push(`t.kind = 'advance' AND ${ADVANCE_OUTSTANDING} > 0.005`);
     const [raw] = await pool.query(`SELECT t.id AS thread_id, ${day} AS entry_date, t.kind, ch.name AS channel, pc.name AS parent_channel, COALESCE(c.name, '') AS category,
         t.vendor, t.title, u.full_name AS payer, h.full_name AS holder, t.status, t.currency, t.amount, t.fx_rate, w.base_currency, w.name AS workspace,

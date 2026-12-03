@@ -246,6 +246,7 @@ export default function ChannelThreads() {
         { icon: 'bar-chart-outline', label: 'Reports', hint: 'PDF and Excel for this channel', onPress: () => router.push(`/channel/${id}/reports`) },
         { icon: 'people-outline', label: tr('Members'), hint: 'Invites, limits, delegation', onPress: () => router.push(`/channel/${id}/members`) },
         { icon: 'repeat-outline', label: 'Recurring expenses', onPress: () => router.push(`/channel/${id}/recurring`) },
+        ...(isApprover(role) ? [{ icon: 'cash-outline' as const, label: 'Pay out', hint: 'Pay a person everything approved, with one slip', onPress: () => router.push(`/channel/${id}/payouts`) }] : []),
         ...(isApprover(role) ? [{ icon: 'shield-checkmark-outline' as const, label: tr('Audit log'), onPress: () => router.push(`/channel/${id}/audit`) }] : []),
         ...(role === 'owner' && channel && !channel.parent_id ? [{ icon: 'git-branch-outline' as const, label: 'New sub-channel', hint: 'Starts with the same members', onPress: () => setSubName('') }] : []),
         ...(role === 'owner' ? [{ icon: 'settings-outline' as const, label: tr('Settings'), onPress: () => router.push(`/channel/${id}/settings`) }] : []),

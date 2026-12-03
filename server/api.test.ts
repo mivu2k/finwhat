@@ -711,3 +711,22 @@ test('monthly report email: on the 1st, once per admin per month, with working l
     assert.equal(res.headers.get('content-type'), 'application/pdf');
   } finally { console.log = log; delete process.env.PUBLIC_API_URL; }
 });
+
+test('payout: one person paid for everything approved, under one reference, with a slip', async () => {
+  const c = (await ok(tok.head, 'POST', `/workspaces/${ws}/channels`, { name: 'Payouts' })).id;
+  await ok(tok.head, 'POST', `/channels/${c}/members`, { email: 'mem@x.com', role: 'member' });
+  const day = new Date().toISOString().slice(0, 10);
+  for (const amount of [100, 250]) {
+    const { id } = await ok(tok.mem, 'POST', `/channels/${c}/threads`, { title: `P${amount}`, amount, currency: 'PKR', expense_date: day });
+    await ok(tok.mem, 'POST', `/threads/${id}/transition`, { to: 'submitted' });
+    await ok(tok.head, 'POST', `/threads/${id}/transition`, { to: 'approved' });
+  }
+  await denied(tok.mem, 'GET', `/channels/${c}/payouts`);
+  const due = await ok(tok.head, 'GET', `/channels/${c}/payouts`);
+  assert.deepEqual(due.map((d: any) => [Number(d.n), Number(d.due)]), [[2, 350]]);
+  const r = await ok(tok.head, 'POST', `/channels/${c}/payouts`, { user_id: due[0].user_id, method: 'bank_transfer', reference: 'TXN-77' });
+  assert.deepEqual([r.reference, r.count, r.total], ['TXN-77', 2, 350]);
+  assert.equal((await ok(tok.head, 'GET', `/channels/${c}/payouts`)).length, 0);
+  const csv = await (await fetch((await ok(tok.head, 'POST', '/export-link', { kind: 'csv', channel: c, payout: 'TXN-77' })).url)).text();
+  assert.ok(csv.includes('P100') && csv.includes('P250'));
+});
