@@ -253,8 +253,11 @@ export async function localReportRows(report: string, channel?: string, from?: s
   if (from) { where.push(`${day} >= ?`); params.push(from); }
   if (to) { where.push(`${day} <= ?`); params.push(to); }
   if (r.advances) where.push(`t.kind = 'advance'`);
-  const [rows] = await pool.query(`SELECT ${day} AS date, t.kind, ch.name AS channel, COALESCE(c.name, '') AS category, t.title, t.vendor, t.status, t.currency, COALESCE(t.amount, 0) AS amount,
+  const [rows] = await pool.query(`SELECT t.id, ${day} AS date, t.kind, ch.name AS channel, pc.name AS parent_channel, COALESCE(c.name, '') AS category, t.title, t.vendor, t.status,
+    t.currency, COALESCE(t.amount, 0) AS amount, t.payment_method, t.line_items, u.full_name AS payer, w.name AS workspace,
+    (SELECT COUNT(*) FROM attachments a WHERE a.thread_id = t.id) AS receipts,
     COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.thread_id = t.id), 0) AS paid
-    FROM threads t JOIN channels ch ON ch.id = t.channel_id LEFT JOIN categories c ON c.id = t.category_id WHERE ${where.join(' AND ')} ORDER BY date`, params);
+    FROM threads t JOIN channels ch ON ch.id = t.channel_id LEFT JOIN channels pc ON pc.id = ch.parent_id JOIN workspaces w ON w.id = ch.workspace_id
+    LEFT JOIN users u ON u.id = t.created_by LEFT JOIN categories c ON c.id = t.category_id WHERE ${where.join(' AND ')} ORDER BY date`, params);
   return { title: r.title, rows: rows as Record<string, any>[] };
 }
