@@ -446,6 +446,9 @@ export default function ThreadScreen() {
             if (m.type === 'system') return (
               <View style={{ alignSelf: 'center', maxWidth: '92%', backgroundColor: t.surface, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 6 }}>
                 <Text style={{ color: t.muted, fontSize: 12, textAlign: 'center' }}>{statusText(m.body)} · {ago(m.created_at)}</Text>
+                {/^Transcription failed/.test(m.body ?? '') && m.id === [...msgs].reverse().find(x => /^Transcription failed/.test(x.body ?? ''))?.id && (
+                  <Button small kind="text" icon="refresh" title="Try again" onPress={() => api('POST', `/threads/${id}/transcribe-again`).then(loadMsgs).catch(e => Alert.alert(tr('Error'), errMsg(e)))} />
+                )}
               </View>
             );
             const mine = m.author_id === uid;

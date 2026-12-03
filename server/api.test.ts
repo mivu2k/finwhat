@@ -639,6 +639,8 @@ test('Gemini reads PDFs and transcribes voice notes with one key', async () => {
     assert.ok((await ok(tok.head, 'GET', `/threads/${id}/messages`)).some((m: any) => /Transcript.*taxi 600/.test(m.body)));
     assert.ok(seen.some(x => x.mimes.includes('application/pdf')) && seen.some(x => x.mimes.includes('audio/webm')));
     assert.ok(seen.every(x => x.key === 'g-key' && /gemini-2\.5-flash:generateContent/.test(x.url)));
+    // Try again: every voice note is transcribed now, so there is nothing to retry
+    assert.equal((await call(tok.head, 'POST', `/threads/${id}/transcribe-again`)).status, 404);
     // switch to Built-in OCR keeping the key: a receipt the OCR can't read (handwriting, here an unreadable file) goes to Gemini
     await ok(tok.head, 'PUT', `/workspaces/${w}/ai`, { extract: { provider: 'ocria' }, transcribe: { provider: 'none' } });
     const n = seen.length;

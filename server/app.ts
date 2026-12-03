@@ -211,6 +211,34 @@ export function createApp(pool: Pool) {
 
 
 
+  /** In the background: a CPU model (or its first download) can take a while, and the upload must not wait for it.
+   * The transcript arrives as a message in the thread, which the app already refreshes. */
+  const transcribeLater = (threadId: string, attId: string, path: string, mime: string, name: string, ai: AiConfig) => void (async () => {
+    try {
+      const tr = await transcribe(ai.transcribe, path, mime, name);
+      await pool.query('INSERT INTO transcripts (id, thread_id, attachment_id, text, language) VALUES (?,?,?,?,?)', [randomUUID(), threadId, attId, tr.text, tr.language ?? null]);
+      await systemMessage(pool, threadId, `Transcript${tr.language ? ` (${tr.language})` : ''}: ${tr.text}`);
+    } catch (e) {
+      console.error(e);
+      // say why, in our own words (never the provider's raw text)
+      await systemMessage(pool, threadId, `Transcription failed (${aiReason(e)}); tap Try again, or fill the form by hand.`).catch(() => {});
+    }
+  })();
+  // "Try again" on a failed transcription: the latest voice note that has no transcript yet
+  app.post('/threads/:id/transcribe-again', auth, r(async req => {
+    const threadId = req.params.id as string;
+    const { role } = await threadRoleOf(pool, req.uid, threadId);
+    if (!canComment(role)) fail(403, 'viewers cannot do this');
+    const a = await one(pool, `SELECT id, storage_path, mime, file_name FROM attachments WHERE thread_id = ? AND mime LIKE 'audio/%'
+      AND NOT EXISTS (SELECT 1 FROM transcripts tr WHERE tr.attachment_id = attachments.id) ORDER BY created_at DESC LIMIT 1`, [threadId]);
+    if (!a) fail(404, 'no voice note waiting for a transcript');
+    const ai = await aiConfig(await threadWorkspace(threadId));
+    if (ai.transcribe.provider === 'none') fail(503, 'voice transcription is not set up');
+    await systemMessage(pool, threadId, 'Transcribing again…');
+    transcribeLater(threadId, a.id, join(UPLOADS, a.storage_path), a.mime, a.file_name, ai);
+    return { ok: true };
+  }));
+
   // attachments: raw body upload, served back through short-lived signed URLs
   const ALLOWED = /^(image\/(jpeg|png|webp|heic|gif)|application\/pdf|audio\/(mp4|m4a|x-m4a|mpeg|webm|wav|x-wav|aac|ogg|3gpp))$/;
   app.post('/threads/:id/attachments', auth, express.raw({ type: () => true, limit: '20mb' }), r(async req => {
@@ -231,19 +259,7 @@ export function createApp(pool: Pool) {
     await recordAttachment(pool, req.uid, threadId, channel_id, { id, name, mime, size: req.body.length, sha256: sha, storagePath: rel });
     const ai = mime.startsWith('audio/') ? await aiConfig(await threadWorkspace(threadId)) : null;
     if (ai && ai.transcribe.provider !== 'none') {
-      // in the background: a CPU model (or its first download) can take a while, and the upload must not wait for it.
-      // The transcript arrives as a message in the thread, which the app already refreshes.
-      void (async () => {
-        try {
-          const tr = await transcribe(ai.transcribe, join(UPLOADS, rel), mime, name);
-          await pool.query('INSERT INTO transcripts (id, thread_id, attachment_id, text, language) VALUES (?,?,?,?,?)', [randomUUID(), threadId, id, tr.text, tr.language ?? null]);
-          await systemMessage(pool, threadId, `Transcript${tr.language ? ` (${tr.language})` : ''}: ${tr.text}`);
-        } catch (e) {
-          console.error(e);
-          // say why, in our own words (never the provider's raw text)
-          await systemMessage(pool, threadId, `Transcription failed (${aiReason(e)}); fill the form by hand or send the voice note again.`).catch(() => {});
-        }
-      })();
+      transcribeLater(threadId, id, join(UPLOADS, rel), mime, name, ai);
     }
     return { id, transcript: null };
   }));
