@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, AppState, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, View } from 'react-native';
+import Constants from 'expo-constants';
 import { AuthProvider, useAuth } from '../lib/auth';
-import { flushOutbox } from '../lib/api';
+import { MODE, api, flushOutbox } from '../lib/api';
 import { setLang, useT } from '../lib/i18n';
 import { FeedbackHost, IconButton, setAppearance, useIsDark, useTheme } from '../lib/ui';
 
@@ -68,6 +69,18 @@ function Root() {
     </ThemeProvider>
   );
 }
+
+// crash reports: uncaught errors go to the API's log (POST /client-errors); no third-party service
+let reporting = false;
+function report(e: unknown) {
+  if (reporting || MODE !== 'server') return;
+  reporting = true;
+  const err = e instanceof Error ? e : new Error(String(e));
+  api('POST', '/client-errors', { message: err.message, stack: err.stack, platform: Platform.OS, version: Constants.expoConfig?.version }).catch(() => {}).finally(() => { reporting = false; });
+}
+const g = globalThis as unknown as { ErrorUtils?: { getGlobalHandler(): (e: unknown, fatal?: boolean) => void; setGlobalHandler(h: (e: unknown, fatal?: boolean) => void): void } };
+if (g.ErrorUtils) { const prev = g.ErrorUtils.getGlobalHandler(); g.ErrorUtils.setGlobalHandler((e, fatal) => { report(e); prev(e, fatal); }); }
+else if (typeof window !== 'undefined') window.addEventListener?.('error', ev => report(ev.error ?? ev.message));
 
 export default function Layout() {
   return <AuthProvider><Root /></AuthProvider>;

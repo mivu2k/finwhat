@@ -3,7 +3,7 @@ import { Platform, ScrollView, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
-import { MODE, api, errMsg } from '../../lib/api';
+import { MODE, api, errMsg, setToken } from '../../lib/api';
 import { dumpBackup, restoreBackup } from '../../lib/localBridge';
 import { useAuth } from '../../lib/auth';
 import { setLang, useT, type Lang } from '../../lib/i18n';
@@ -88,6 +88,11 @@ export default function Profile() {
             </View>
           </Card>
         ) : null}
+        {MODE === 'server' && <Button kind="ghost" icon="phone-portrait-outline" title="Sign out other devices" onPress={async () => {
+          if (!(await confirmAsync('Sign out other devices', 'Every other phone or browser signed in to this account will have to sign in again. This one stays signed in.', 'Sign them out', 'Cancel'))) return;
+          try { await setToken((await api<{ token: string }>('POST', '/me/sign-out-others')).token); Alert.alert('Done', 'All other devices are signed out.'); }
+          catch (e) { Alert.alert(tr('Error'), errMsg(e)); }
+        }} />}
         <Button kind="danger" icon="log-out-outline" title={tr('Sign out')} onPress={signOut} />
         {MODE === 'server' ? (
           deleting ? (

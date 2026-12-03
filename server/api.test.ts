@@ -22,7 +22,7 @@ if (url.startsWith('sqlite:')) {
   await c.end();
 }
 
-const { openDb, createApp } = await import('./app.ts');
+const { openDb, createApp, signToken } = await import('./app.ts');
 const pool = await openDb(url);
 const server = createApp(pool).listen(0);
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -683,4 +683,13 @@ test('security audit regression: login limit counts every spelling of the path (
   for (const p of [...Array(20).fill('/auth/login'), '/AUTH/LOGIN', '/auth/login/', '/Auth/Login'])
     codes.push((await call(null, 'POST', p, { email: 'mem@x.com', password: 'wrong-password' })).status);
   assert.deepEqual(codes.slice(-3), [429, 429, 429]);
+});
+
+test('sign out other devices: this one keeps working, every other token stops', async () => {
+  const id = (await ok(tok.outsider, 'GET', '/me')).id;
+  const a = tok.outsider, b = signToken(id); // two devices
+  const fresh = (await ok(a, 'POST', '/me/sign-out-others')).token;
+  await ok(fresh, 'GET', '/me');
+  assert.equal((await call(b, 'GET', '/me')).status, 401);
+  assert.equal((await call(a, 'GET', '/me')).status, 401);
 });

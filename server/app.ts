@@ -23,8 +23,8 @@ const b64 = (s: string | Buffer) => Buffer.from(s).toString('base64url');
 const hmac = (s: string) => createHmac('sha256', SECRET).update(s).digest('base64url');
 const safeEq = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-export function signToken(sub: string, ttlSec = 60 * 60 * 24 * 30) {
-  const now = Math.floor(Date.now() / 1000);
+export function signToken(sub: string, ttlSec = 60 * 60 * 24 * 30, iat?: number) {
+  const now = iat ?? Math.floor(Date.now() / 1000);
   const body = `${b64('{"alg":"HS256","typ":"JWT"}')}.${b64(JSON.stringify({ sub, iat: now, exp: now + ttlSec }))}`;
   return `${body}.${hmac(body)}`;
 }
@@ -263,6 +263,20 @@ export function createApp(pool: Pool) {
     }
     return { id, transcript: null };
   }));
+  app.post('/me/sign-out-others', auth, r(async req => {
+    // tokens carry whole seconds: cut off at the next second so one issued this very second is out too,
+    // and date this device's new token at that second so it stays in
+    const cut = Math.floor(Date.now() / 1000) + 1;
+    await pool.query('UPDATE users SET tokens_after = ? WHERE id = ?', [cut, req.uid]);
+    return { token: signToken(req.uid, undefined, cut) };
+  }));
+  // crash reports from the app: kept in the server log (no third-party service), rate-limited and size-capped
+  app.post('/client-errors', json, rateLimit('client-errors', 30, 60_000), (req, res) => {
+    const b = req.body ?? {};
+    console.error('[app crash]', JSON.stringify({ message: String(b.message ?? '').slice(0, 500), stack: String(b.stack ?? '').slice(0, 2000),
+      platform: String(b.platform ?? '').slice(0, 20), version: String(b.version ?? '').slice(0, 20), at: new Date().toISOString() }));
+    res.json({ ok: true });
+  });
   // password reset: a 6-digit code by email (printed to the server log until SMTP_URL is set)
   const codeHash = (uid: string, code: string) => hmac(`reset:${uid}:${code}`);
   app.post('/auth/forgot', rateLimit('forgot', 5, 15 * 60e3), json, r(async req => {

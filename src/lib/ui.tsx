@@ -7,7 +7,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
-import { api, onOutboxChange } from './api';
+import * as Haptics from 'expo-haptics';
+import { api, flushOutbox, onOutboxChange } from './api';
 import { useT } from './i18n';
 import type { Status } from './workflow';
 import { LABEL } from './workflow';
@@ -329,7 +330,8 @@ export function Button({ title, onPress, kind = 'primary', disabled, busy, icon,
   const t = useTheme();
   const fg = { primary: t.primaryText, ghost: t.primary, danger: t.danger, text: t.primary }[kind];
   return (
-    <Press accessibilityRole="button" accessibilityLabel={title} disabled={disabled || busy} onPress={onPress}
+    <Press accessibilityRole="button" accessibilityLabel={title} disabled={disabled || busy}
+      onPress={() => { if (kind === 'primary' && Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); onPress(); }}
       style={({ pressed }) => [{ minHeight: small ? 40 : 52, paddingHorizontal: small ? 14 : 20, borderRadius: radius.md,
         flexDirection: 'row', gap: 8, justifyContent: 'center', alignItems: 'center', opacity: disabled ? 0.45 : 1,
         // raised at rest, pressed in while held; the primary button keeps the accent fill so the main action stands out
@@ -742,10 +744,11 @@ export function OutboxBanner() {
   useEffect(() => onOutboxChange(setN), []);
   if (!n) return null;
   return (
-    <View accessibilityLiveRegion="polite" style={{ backgroundColor: t.warnSoft, paddingVertical: 8, paddingHorizontal: 16, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
+    <Press accessibilityRole="button" accessibilityLiveRegion="polite" accessibilityLabel={`${n} waiting to sync. Tap to retry now`} onPress={() => { flushOutbox().catch(() => {}); }}
+      style={{ backgroundColor: t.warnSoft, paddingVertical: 8, paddingHorizontal: 16, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
       <Ionicons name="cloud-offline-outline" size={16} color={t.warn} />
-      <Text style={{ color: t.warn, fontSize: 13, fontWeight: '600' }}>{tr('Offline: will sync when back online')} ({n})</Text>
-    </View>
+      <Text style={{ color: t.warn, fontSize: 13, fontWeight: '600' }}>{n} waiting to sync · Retry now</Text>
+    </Press>
   );
 }
 
