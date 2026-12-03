@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, errMsg, type Thread } from '../../lib/api';
 import { ThreadRow } from '../../components/ThreadRow';
 import { useT } from '../../lib/i18n';
-import { Press, Alert, Avatar, BottomSheet, Button, Chips, Empty, Field, HeroPanel, IconButton, Screen, SectionTitle, Sheet, Skeleton, StatusPill, ago, money, radius, shadow, useTheme } from '../../lib/ui';
+import { Press, Alert, Avatar, LoadFailed, BottomSheet, Button, Chips, Empty, Field, HeroPanel, IconButton, Screen, SectionTitle, Sheet, Skeleton, StatusPill, ago, money, radius, shadow, useTheme } from '../../lib/ui';
 import type { Status } from '../../lib/workflow';
 
 type Ch = { parent_id?: string | null; id: string; workspace_id: string; name: string; approval_required: boolean; role: string; pending_count: number; unpaid_count: number;
@@ -24,19 +24,23 @@ export default function Channels() {
   const [name, setName] = useState('');
   const [filter, setFilter] = useState<'all' | 'pending' | 'unpaid'>('all');
   const [q, setQ] = useState('');
-  const [found, setFound] = useState<Thread[] | null>(null);
+  // results belong to the words they answer; while the words are newer than the results, it is still searching
+  const [result, setResult] = useState<{ q: string; rows: Thread[] } | null>(null);
   useEffect(() => { // search as you type, a moment after the last key
-    if (!q.trim()) { setFound(null); return; }
-    setFound(null);
-    const h = setTimeout(() => api<Thread[]>('GET', `/search?q=${encodeURIComponent(q.trim())}&limit=30`).then(setFound).catch(() => setFound([])), 250);
+    const w = q.trim();
+    if (!w) return;
+    const h = setTimeout(() => api<Thread[]>('GET', `/search?q=${encodeURIComponent(w)}&limit=30`)
+      .then(rows => setResult({ q: w, rows })).catch(() => setResult({ q: w, rows: [] })), 250);
     return () => clearTimeout(h);
   }, [q]);
+  const found = result?.q === q.trim() ? result.rows : null;
   const [wsMenu, setWsMenu] = useState<WS | null>(null);
 
+  const [failed, setFailed] = useState<string | null>(null);
   const load = useCallback(async () => {
-    try { setData(await api<WS[]>('GET', '/workspaces')); } catch (e) { Alert.alert(tr('Error'), errMsg(e)); }
+    try { setData(await api<WS[]>('GET', '/workspaces')); setFailed(null); } catch (e) { setFailed(errMsg(e)); }
     setLoaded(true);
-  }, [tr]);
+  }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   async function create() {
@@ -137,7 +141,7 @@ export default function Channels() {
             {found === null ? <Skeleton rows={2} /> : found.length ? found.map(x => <ThreadRow key={x.id} item={x} showChannel />)
               : <Empty icon="search-outline" title="No matches" hint="Try another word, or open the filters for dates and amounts." />}
           </View>
-        ) : loaded ? (
+        ) : failed && !data.length ? <LoadFailed error={failed} onRetry={load} /> : loaded ? (
           <View style={{ gap: 16, paddingHorizontal: 20 }}>
             <Empty icon="chatbubbles-outline" title="No channels yet" hint="Create a workspace for your organization, or ask a channel owner to add you." />
             <Button icon="business-outline" title={tr('Create workspace')} onPress={() => setCreating({ kind: 'workspace' })} />

@@ -2,9 +2,9 @@ import { useCallback, useState } from 'react';
 import { FlatList, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { api } from '../../lib/api';
+import { api, errMsg } from '../../lib/api';
 import { useT } from '../../lib/i18n';
-import { Press, Button, Empty, Screen, ago, radius, useTheme, type IconName } from '../../lib/ui';
+import { Press, Button, Empty, LoadFailed, Screen, ago, radius, useTheme, type IconName } from '../../lib/ui';
 
 type N = { id: number; thread_id: string | null; kind: string; body: string; read_at: string | null; created_at: string };
 const KIND: Record<string, { icon: IconName; color: string }> = {
@@ -17,7 +17,8 @@ export default function Alerts() {
   const tr = useT();
   const [items, setItems] = useState<N[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const load = useCallback(() => { api<{ items: N[] }>('GET', '/notifications').then(r => setItems(r.items)).catch(() => {}).finally(() => setLoaded(true)); }, []);
+  const [failed, setFailed] = useState<string | null>(null);
+  const load = useCallback(() => { api<{ items: N[] }>('GET', '/notifications').then(r => { setItems(r.items); setFailed(null); }).catch(e => setFailed(errMsg(e))).finally(() => setLoaded(true)); }, []);
   useFocusEffect(load);
 
   async function open(n: N) {
@@ -52,7 +53,7 @@ export default function Alerts() {
             </Press>
           );
         }}
-        ListEmptyComponent={loaded ? <Empty icon="notifications-outline" title={tr('No notifications.')} hint="Mentions, approval requests and status changes show up here." /> : undefined}
+        ListEmptyComponent={failed ? <LoadFailed error={failed} onRetry={load} /> : loaded ? <Empty icon="notifications-outline" title={tr('No notifications.')} hint="Mentions, approval requests and status changes show up here." /> : undefined}
       />
     </Screen>
   );

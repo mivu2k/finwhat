@@ -8,7 +8,7 @@ import { useChannel } from '../../../lib/useChannel';
 import { useUserId } from '../../../lib/auth';
 import { useT } from '../../../lib/i18n';
 import { isApprover, type Status } from '../../../lib/workflow';
-import { Press, Button, Field, Skeleton, Alert, Chips, Empty, IconButton, Screen, Sheet, confirmAsync, inset, okToSubmit, raised, useTheme } from '../../../lib/ui';
+import { Press, Button, Field, LoadFailed, Skeleton, Alert, Chips, Empty, IconButton, Screen, Sheet, confirmAsync, inset, okToSubmit, raised, useTheme } from '../../../lib/ui';
 import { FeedMessage } from '../../../components/FeedMessage';
 import { parseQuickList, quickMeta } from '../../../lib/quickList';
 import { Ionicons } from '@expo/vector-icons';
@@ -46,11 +46,13 @@ export default function ChannelThreads() {
     catch (e) { Alert.alert(tr('Error'), errMsg(e)); }
   }
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['id'] | null>(null);
   const [busy, setBusy] = useState(false);
 
   const fetchPage = useCallback(async (from: number) => {
-    const page = await api<Thread[]>('GET', `/channels/${id}/threads?offset=${from}&limit=${PAGE}`).catch(() => []);
+    const page = await api<Thread[]>('GET', `/channels/${id}/threads?offset=${from}&limit=${PAGE}`).then(p => { setFailed(null); return p; }).catch(e => { setFailed(errMsg(e)); return null; });
+    if (!page) { setLoaded(true); return; } // keep what is on screen; the empty state says it couldn't load
     setRows(r => (from === 0 ? (JSON.stringify(r.slice(0, page.length)) === JSON.stringify(page) && r.length === page.length ? r : page) : [...r, ...page]));
     setLoaded(true);
     setDone(page.length < PAGE);
@@ -209,7 +211,7 @@ export default function ChannelThreads() {
             </View>
           );
         }}
-        ListEmptyComponent={!loaded ? <Skeleton rows={3} height={120} /> : <View style={{ transform: [{ scaleY: -1 }] }}>{filter ? <Empty icon="checkmark-done-outline" title={filter === 'you' ? 'Nothing is waiting on you' : 'Nothing here'} hint="Clear the filter to see everything." />
+        ListEmptyComponent={!loaded ? <Skeleton rows={3} height={120} /> : <View style={{ transform: [{ scaleY: -1 }] }}>{failed ? <LoadFailed error={failed} onRetry={() => fetchPage(0)} /> : filter ? <Empty icon="checkmark-done-outline" title={filter === 'you' ? 'Nothing is waiting on you' : 'Nothing here'} hint="Clear the filter to see everything." />
           : <Empty icon="receipt-outline" title={tr('No expenses yet.')} hint="Post the first one below: fill a form, record a voice note or snap a receipt." />}</View>}
       />
       {canCreate ? (

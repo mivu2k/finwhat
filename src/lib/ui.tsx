@@ -631,16 +631,21 @@ export function SectionLabel({ children }: { children: ReactNode }) {
   return <Text style={{ color: t.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0, marginTop: 8 }}>{children}</Text>;
 }
 
-export function Empty({ icon, title, hint }: { icon: IconName; title: string; hint?: string }) {
+export function Empty({ icon, title, hint, action }: { icon: IconName; title: string; hint?: string; action?: { label: string; icon?: IconName; onPress: () => void } }) {
   const t = useTheme();
   return (
     <View style={{ alignItems: 'center', padding: 40, gap: 10 }}>
       <Ionicons name={icon} size={36} color={t.faint} />
       <Text style={{ color: t.text, fontWeight: '700', fontSize: 16, textAlign: 'center' }}>{title}</Text>
       {hint ? <Text style={{ color: t.muted, textAlign: 'center', maxWidth: 300 }}>{hint}</Text> : null}
+      {action && <Button small kind="ghost" icon={action.icon} title={action.label} onPress={action.onPress} style={{ marginTop: 6 }} />}
     </View>
   );
 }
+/** The one "couldn't load" state: says so (never a misleading "nothing here") and offers to try again. */
+export const LoadFailed = ({ error, onRetry }: { error: string; onRetry: () => void }) => (
+  <Empty icon="cloud-offline-outline" title="Couldn't load this" hint={error} action={{ label: 'Try again', icon: 'refresh', onPress: onRetry }} />
+);
 
 /** Floating action button. */
 export function Fab({ icon = 'add', onPress, label }: { icon?: IconName; onPress: () => void; label: string }) {
@@ -740,7 +745,6 @@ export function Bars({ rows, format }: { rows: { label: string; total: number }[
 export function OutboxBanner() {
   const t = useTheme();
   const [n, setN] = useState(0);
-  const tr = useT();
   useEffect(() => onOutboxChange(setN), []);
   if (!n) return null;
   return (

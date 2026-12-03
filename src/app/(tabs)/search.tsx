@@ -4,7 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { api, errMsg, type Thread } from '../../lib/api';
 import { useT } from '../../lib/i18n';
 import { LABEL, type Status } from '../../lib/workflow';
-import { Press, Skeleton, Alert, Button, Chips, Empty, Field, Screen, confirmAsync, useTheme, type IconName } from '../../lib/ui';
+import { Press, LoadFailed, Skeleton, Alert, Button, Chips, Empty, Field, Screen, confirmAsync, useTheme, type IconName } from '../../lib/ui';
 import { Ionicons } from '@expo/vector-icons';
 import { ThreadRow } from '../../components/ThreadRow';
 
@@ -27,6 +27,7 @@ export default function Search() {
   const [rows, setRows] = useState<Thread[]>([]);
   const [done, setDone] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const selecting = view === 'awaiting_me';
@@ -46,7 +47,7 @@ export default function Search() {
   const params = new URLSearchParams(Object.entries({ view, q: q.trim(), status, from, to, min, max })
     .filter(([, v]) => v) as [string, string][]).toString();
   const fetchPage = useCallback(async (offset: number) => {
-    const page = await api<Thread[]>('GET', `/search?${params}&offset=${offset}&limit=${PAGE}`).catch(() => []);
+    const page = await api<Thread[]>('GET', `/search?${params}&offset=${offset}&limit=${PAGE}`).then(p => { setFailed(null); return p; }).catch(e => { setFailed(errMsg(e)); return [] as Thread[]; });
     setRows(r => (offset ? [...r, ...page] : page));
     setDone(page.length < PAGE);
     setLoaded(true);
@@ -92,7 +93,7 @@ export default function Search() {
             <View style={{ flex: 1 }}><ThreadRow item={item} showChannel /></View>
           </View>
         )}
-        ListEmptyComponent={!loaded ? <Skeleton /> : <Empty icon="search-outline" title="Nothing here" hint="Try another view or search term." />}
+        ListEmptyComponent={!loaded ? <Skeleton /> : failed ? <LoadFailed error={failed} onRetry={() => fetchPage(0)} /> : <Empty icon="search-outline" title="Nothing here" hint="Try another view or search term." />}
       />
       {selecting && selected.length > 0 && (
         <View style={{ flexDirection: 'row', gap: 8, padding: 12, backgroundColor: t.container }}>
