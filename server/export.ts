@@ -245,15 +245,39 @@ export function exportRoutes(app: Express, pool: Pool, auth: RequestHandler, jso
       // ponytail: built-in Helvetica has no Urdu glyphs; embed a Noto Nastaliq font when Urdu PDFs matter.
       const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36, bufferPages: true, info: { Title: `${orgName} · ${report.title} report`, Author: preparedBy ?? '', Creator: 'ExpenseChat' } });
       doc.pipe(res);
+      // Urdu/Arabic: the built-in font has no such letters and the PDF library does not reorder mixed right-to-left text,
+      // so a line holding any of that script is laid out here: right to left by runs, Urdu runs in Noto Naskh Arabic,
+      // runs of Latin words and numbers in Helvetica in their own order.
+      const fontDir = join(import.meta.dirname, 'fonts');
+      doc.registerFont('urdu', join(fontDir, 'NotoNaskhArabic-Regular.ttf')).registerFont('urdu-bold', join(fontDir, 'NotoNaskhArabic-Bold.ttf'));
+      const ARABIC = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
+      const put = (text: string, x: number, y: number, o: { width: number; size: number; bold?: boolean; align?: 'left' | 'right'; color: string }) => {
+        const latin = o.bold ? 'Helvetica-Bold' : 'Helvetica';
+        doc.fill(o.color);
+        if (!ARABIC.test(text)) { doc.font(latin).fontSize(o.size).text(text, x, y, { width: o.width, height: o.size + 3, align: o.align ?? 'left', lineBreak: false, ellipsis: true }); return; }
+        const runs: { s: string; urdu: boolean }[] = [];
+        for (const w of text.split(/\s+/).filter(Boolean)) {
+          const urdu = ARABIC.test(w), last = runs.at(-1);
+          if (last && last.urdu === urdu && !urdu) last.s += ` ${w}`; else runs.push({ s: w, urdu });
+        }
+        const gap = doc.font(latin).fontSize(o.size).widthOfString(' ');
+        let cx = x + o.width; // right to left
+        for (const r of runs) {
+          const w = doc.font(r.urdu ? (o.bold ? 'urdu-bold' : 'urdu') : latin).fontSize(o.size).widthOfString(r.s);
+          if (cx - w < x) break; // out of room: drop the rest rather than overprint
+          doc.text(r.s, cx - w, r.urdu ? y - o.size * 0.35 : y, { lineBreak: false }); // Naskh sits higher in its line box
+          cx -= w + gap;
+        }
+      };
       const C = { teal: `#${TEAL}`, mist: `#${TEAL_MIST}`, ink: `#${INK}`, muted: `#${MUTED}`, faint: '#8A929C', zebra: '#F6F8FA', rule: '#DDE2E7' };
       const L = 36, W = 770, BOTTOM = 540;
       // header band
       doc.rect(0, 0, 842, 74).fill(C.teal);
-      doc.fill('#fff').font('Helvetica-Bold').fontSize(20).text(orgName, L, 16, { width: 470, lineBreak: false, ellipsis: true });
+      put(orgName, L, 16, { width: 470, size: 20, bold: true, color: '#fff' });
       doc.font('Helvetica').fontSize(11).fillOpacity(0.9).text(`${report.title} report`, L, 44, { width: 470 }).fillOpacity(1);
       doc.fontSize(9).text(`${filters.from ? dayLabel(filters.from) : 'From the beginning'} – ${dayLabel(filters.to || stamp)}`, 500, 22, { width: 306, align: 'right' })
         .text(`Prepared by ${preparedBy ?? ''} · ${dayLabel(stamp)}`, 500, 37, { width: 306, align: 'right' })
-        .text(`${expenseRows.length} expenses${advanceRows.length ? ` · ${advanceRows.length} advances` : ''}`, 500, 52, { width: 306, align: 'right' });
+        .text(`${expenseRows.length} ${expenseRows.length === 1 ? 'expense' : 'expenses'}${advanceRows.length ? ` · ${advanceRows.length} ${advanceRows.length === 1 ? 'advance' : 'advances'}` : ''}`, 500, 52, { width: 306, align: 'right' });
       // summary tiles: the total first and largest, then what is still open
       let y = 90;
       const tile = (label: string, value: string, x: number, w: number, big = false, color = C.ink) => {
@@ -289,16 +313,16 @@ export function exportRoutes(app: Express, pool: Pool, auth: RequestHandler, jso
         let x = L;
         cols.forEach(([, w, k, right]) => {
           const isStatus = k === 'status';
-          doc.fill(isStatus ? `#${STATUS_HEX[r.raw_status] ?? MUTED}` : k === 'ref' ? C.faint : C.ink).font(isStatus || k === 'amt' ? 'Helvetica-Bold' : 'Helvetica').fontSize(8)
-            .text(String(vals[k] ?? ''), x + 5, y + 5, { width: w - 10, height: 10, align: right ? 'right' : 'left', lineBreak: false, ellipsis: true });
+          put(String(vals[k] ?? ''), x + 5, y + 5, { width: w - 10, size: 8, bold: isStatus || k === 'amt', align: right ? 'right' : 'left',
+            color: isStatus ? `#${STATUS_HEX[r.raw_status] ?? MUTED}` : k === 'ref' ? C.faint : C.ink });
           x += w;
         });
         // line items under their expense, indented, with their own amounts
         const dx = L + cols.slice(0, 4).reduce((a, c) => a + c[1], 0), ax = L + cols.slice(0, 8).reduce((a, c) => a + c[1], 0);
         if (lines) r.items.forEach((it: Item, j: number) => {
           const iy = y + 17 + j * 12;
-          doc.fill(C.muted).font('Helvetica').fontSize(7.5).text(`${it.qty > 1 ? `${it.qty} × ` : ''}${it.description}`, dx + 14, iy, { width: 150, height: 10, lineBreak: false, ellipsis: true })
-            .text(fmt(it.amount * it.qty), ax + 5, iy, { width: 74, align: 'right', lineBreak: false });
+          put(`${it.qty > 1 ? `${it.qty} × ` : ''}${it.description}`, dx + 14, iy, { width: 150, size: 7.5, color: C.muted });
+          doc.fill(C.muted).font('Helvetica').fontSize(7.5).text(fmt(it.amount * it.qty), ax + 5, iy, { width: 74, align: 'right', lineBreak: false });
         });
         y += h;
       });
@@ -313,7 +337,7 @@ export function exportRoutes(app: Express, pool: Pool, auth: RequestHandler, jso
         doc.fill(C.ink).font('Helvetica-Bold').fontSize(10).text(title, x, yy); yy += 18;
         data.slice(0, 8).forEach(([k, e]) => {
           const share = total ? e.total / total : 0;
-          doc.fill(C.ink).font('Helvetica').fontSize(8.5).text(k, x, yy, { width: w * 0.42, lineBreak: false, ellipsis: true });
+          put(k, x, yy, { width: w * 0.42, size: 8.5, color: C.ink });
           doc.rect(x + w * 0.44, yy + 2, Math.max(2, w * 0.3 * share), 6).fill(C.teal);
           doc.fill(C.muted).text(`${Math.round(share * 100)}%`, x + w * 0.44 + w * 0.3 + 4, yy, { width: 28, lineBreak: false });
           doc.fill(C.ink).font('Helvetica-Bold').text(fmt(e.total), x + w * 0.8, yy, { width: w * 0.2, align: 'right', lineBreak: false });

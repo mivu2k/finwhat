@@ -41,7 +41,7 @@ export function reportHtml(o: { title: string; rows: Record<string, any>[]; from
   .sign { display: flex; gap: 40px; margin-top: 30px; page-break-inside: avoid; } .sign div { flex: 1; border-top: .6px solid #8A929C; padding-top: 4px; color: #4A525C; font-size: 8px; }
   </style></head><body>
   <header><div><h1>${esc(org)}</h1><p>${esc(o.title)} report</p></div>
-    <div class="r">${o.from ? dayLabel(o.from) : 'From the beginning'} – ${dayLabel(o.to || today)}<br>${o.preparedBy ? `Prepared by ${esc(o.preparedBy)} · ` : ''}${dayLabel(today)}<br>${exp.length} expenses${adv.length ? ` · ${adv.length} advances` : ''}</div></header>
+    <div class="r">${o.from ? dayLabel(o.from) : 'From the beginning'} – ${dayLabel(o.to || today)}<br>${o.preparedBy ? `Prepared by ${esc(o.preparedBy)} · ` : ''}${dayLabel(today)}<br>${exp.length} ${exp.length === 1 ? 'expense' : 'expenses'}${adv.length ? ` · ${adv.length} ${adv.length === 1 ? 'advance' : 'advances'}` : ''}</div></header>
   <div class="tiles"><div class="tile big"><b>${esc(cur)} ${fmt(total)}</b><span>Total expenses · ${exp.length}</span></div>
     ${byStatus.map(([k, e]) => `<div class="tile"><b>${esc(cur)} ${fmt(e.total)}</b><span>${esc(k)} · ${e.n}</span></div>`).join('')}
     ${adv.length ? `<div class="tile"><b>${esc(cur)} ${fmt(advTotal)}</b><span>Advances given · ${adv.length}</span></div>` : ''}</div>
