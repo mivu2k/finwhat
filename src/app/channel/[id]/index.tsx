@@ -8,7 +8,7 @@ import { useChannel } from '../../../lib/useChannel';
 import { useUserId } from '../../../lib/auth';
 import { useT } from '../../../lib/i18n';
 import { isApprover, type Status } from '../../../lib/workflow';
-import { Press, Button, Field, Skeleton, Alert, Chips, Empty, IconButton, Screen, Sheet, inset, okToSubmit, raised, useTheme } from '../../../lib/ui';
+import { Press, Button, Field, Skeleton, Alert, Chips, Empty, IconButton, Screen, Sheet, confirmAsync, inset, okToSubmit, raised, useTheme } from '../../../lib/ui';
 import { FeedMessage } from '../../../components/FeedMessage';
 import { parseQuickList, quickMeta } from '../../../lib/quickList';
 import { Ionicons } from '@expo/vector-icons';
@@ -143,6 +143,21 @@ export default function ChannelThreads() {
           </Press>
         )}
         <Chips scroll options={chipOptions} value={filter} onChange={setFilter} />
+        {filter === 'you' && shown.some(needsMe) && (() => {
+          // approve everything waiting on you here in one go; each expense keeps its own rules (limits, owner sign-off)
+          const ids = shown.filter(needsMe).map(r => r.id);
+          return <Button small icon="checkmark-done" title={`Approve all ${ids.length}`} busy={busy} style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={async () => {
+            if (!(await confirmAsync(`Approve ${ids.length} expenses`, `Approve every expense waiting on you in #${channel?.name}? You can still reopen one later.`, 'Approve all', 'Cancel'))) return;
+            setBusy(true);
+            try {
+              const { results } = await api<{ results: { ok: boolean; error?: string }[] }>('POST', '/threads/bulk-transition', { ids: ids.slice(0, 50), to: 'approved' });
+              const bad = results.filter(x => !x.ok);
+              Alert.alert(bad.length ? `${results.length - bad.length} approved, ${bad.length} not` : `${results.length} approved`, [...new Set(bad.map(b => b.error))].join('\n'));
+              fetchPage(0); loadCounts();
+            } catch (e) { Alert.alert(tr('Error'), errMsg(e)); }
+            setBusy(false);
+          }} />;
+        })()}
         {channel?.my_scope && channel.my_scope !== 'all' && (
           <Text style={{ color: t.muted, fontSize: 12, paddingTop: 8 }}>{channel.my_scope === 'own' ? 'You see only your own records here.' : 'You see your own records and those of the people assigned to you.'}</Text>
         )}
