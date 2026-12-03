@@ -66,6 +66,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p server",
     "api": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --watch server/index.ts",
     "backup": "bash scripts/backup.sh",
+    "e2e": "node scripts/e2e.mjs",
     "seed": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON server/seed.ts",
     "lint": "expo lint"
   },
