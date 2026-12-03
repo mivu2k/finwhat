@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
@@ -12,6 +12,7 @@ import { Press, Button, Field, LoadFailed, Skeleton, Alert, Chips, Empty, IconBu
 import { FeedMessage } from '../../../components/FeedMessage';
 import { parseQuickList, quickMeta } from '../../../lib/quickList';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const PAGE = 30;
@@ -20,11 +21,11 @@ function dayLabel(s: string) {
   const diff = Math.round((new Date(today.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 864e5);
   return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 }
-const FILTERS: { id: 'you' | 'open' | 'pending' | 'unpaid' | 'done'; name: string; statuses: Status[] }[] = [
-  { id: 'you', name: 'Needs you', statuses: [] }, // decided per person below
-  { id: 'open', name: 'Open', statuses: ['draft', 'submitted', 'under_review', 'needs_info', 'approved', 'unpaid'] },
-  { id: 'pending', name: 'Pending', statuses: ['submitted', 'under_review'] },
-  { id: 'unpaid', name: 'Unpaid', statuses: ['approved', 'unpaid'] },
+// four plain questions: what needs me, what waits for a decision, what still has to be paid, what is finished
+const FILTERS: { id: 'you' | 'pending' | 'unpaid' | 'done'; name: string; statuses: Status[] }[] = [
+  { id: 'you', name: 'Needs you', statuses: [] }, // decided per person (server and needsMe below)
+  { id: 'pending', name: 'Waiting', statuses: ['submitted', 'under_review'] },
+  { id: 'unpaid', name: 'To pay', statuses: ['approved', 'unpaid'] },
   { id: 'done', name: 'Done', statuses: ['paid', 'closed', 'rejected'] },
 ];
 
@@ -49,14 +50,18 @@ export default function ChannelThreads() {
   const [failed, setFailed] = useState<string | null>(null);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['id'] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deciding, setDeciding] = useState<Thread | null>(null); // long-pressed expense: decide it without leaving the chat
+  const [sending, setSending] = useState<string | null>(null); // what quick entry is posting right now
+  const [hint, setHint] = useState<string | null>(null); // why the last quick line could not be sent
 
   const fetchPage = useCallback(async (from: number) => {
-    const page = await api<Thread[]>('GET', `/channels/${id}/threads?offset=${from}&limit=${PAGE}`).then(p => { setFailed(null); return p; }).catch(e => { setFailed(errMsg(e)); return null; });
+    const f = FILTERS.find(x => x.id === filter), q = !f ? '' : f.id === 'you' ? '&filter=you' : `&status=${f.statuses.join(',')}`;
+    const page = await api<Thread[]>('GET', `/channels/${id}/threads?offset=${from}&limit=${PAGE}${q}`).then(p => { setFailed(null); return p; }).catch(e => { setFailed(errMsg(e)); return null; });
     if (!page) { setLoaded(true); return; } // keep what is on screen; the empty state says it couldn't load
     setRows(r => (from === 0 ? (JSON.stringify(r.slice(0, page.length)) === JSON.stringify(page) && r.length === page.length ? r : page) : [...r, ...page]));
     setLoaded(true);
     setDone(page.length < PAGE);
-  }, [id]);
+  }, [id, filter]);
   // ponytail: list refreshes on focus; add polling/WebSocket push if live channel updates matter.
   const [counts, setCounts] = useState<Record<string, number>>({});
   const loadCounts = useCallback(() => { api<Record<string, number>>('GET', `/channels/${id}/counts`).then(setCounts).catch(() => {}); }, [id]);
@@ -72,22 +77,21 @@ export default function ChannelThreads() {
     const cats = channel ? await api<{ id: string; name: string }[]>('GET', `/workspaces/${channel.workspace_id}/categories`).catch(() => []) : [];
     const meta = quickMeta(text, today, cats); // "fuel 2k yesterday cash" -> date, paid with, category
     const { items, bad } = parseQuickList(meta.rest.replace(/,/g, '\n').replace(/(\d)\n(\d{3}\b)/g, '$1,$2'));
-    if (!items.length || bad.length) return Alert.alert('Add an amount', `Write what and how much, like "lunch 400".${bad.length ? `\nNo amount found in: ${bad.join(', ')}` : ''}`);
+    if (!items.length || bad.length) return setHint(bad.length && items.length ? `No amount in "${bad.join('", "')}". Add one, like "lunch 400".` : tr('Add how much, like "lunch 400".'));
     const threadId = uuid();
     const body = items.length === 1 ? { title: items[0].description, amount: items[0].amount }
       : { title: items.map(i => i.description).join(', ').slice(0, 120), line_items: items.map(i => ({ description: i.description, amount: i.amount })) };
-    setBusy(true);
+    setBusy(true); setQuick(''); setSending(text); // the box is free again at once; the line above it says what is going out
     try {
       const r = await send('POST', `/channels/${id}/threads`, { ...body, id: threadId, currency: channel?.base_currency, source_type: 'form',
         expense_date: meta.date ?? today, payment_method: meta.method, category_id: meta.category_id });
       // same duplicate check as the form: a match asks before submitting, and Cancel leaves a draft
       if (r.queued || (await okToSubmit(threadId, tr)))
         await send('POST', `/threads/${threadId}/transition`, { to: 'submitted' }).catch(e => Alert.alert('Saved as a draft', errMsg(e)));
-      setQuick('');
       if (r.queued) Alert.alert(tr('Offline: will sync when back online'));
       fetchPage(0); loadCounts();
-    } catch (e) { Alert.alert(tr('Error'), errMsg(e)); }
-    setBusy(false);
+    } catch (e) { setQuick(text); Alert.alert(tr('Error'), errMsg(e)); } // nothing typed is lost
+    setBusy(false); setSending(null);
   }
 
   /** Photo/PDF capture: thread is created as a Draft, files attached, then "Convert to form" runs inside the thread. */
@@ -120,39 +124,35 @@ export default function ChannelThreads() {
   const needsMe = (r: Thread) => (isApprover(role) && r.created_by !== uid && ['submitted', 'under_review'].includes(r.status))
     || (r.created_by === uid && ['draft', 'needs_info'].includes(r.status));
   const match = (f: (typeof FILTERS)[number], r: Thread) => (f.id === 'you' ? needsMe(r) : f.statuses.includes(r.status));
+  // the server already filtered; this keeps a just-changed row from showing under a filter it no longer matches
   const shown = filter ? rows.filter(r => match(FILTERS.find(f => f.id === filter)!, r)) : rows;
+  /** What this approver can approve: other people's submitted expenses (never their own drafts). */
+  const approvable = (r: Thread) => isApprover(role) && r.created_by !== uid && ['submitted', 'under_review'].includes(r.status);
   // counts come from the server (every visible expense); the loaded page only decides what is shown
-  const toReview = counts.to_review ?? 0, toFix = (counts.you ?? 0) - toReview, mineCount = counts.you ?? 0;
-  const chipOptions = FILTERS.map(f => { const n = counts[f.id] ?? 0; return { id: f.id, name: n ? `${f.name} · ${n}` : f.name }; });
+  // "Needs you" leads and, when something waits, wears the warning tint: it replaces the old banner that did the same job
+  const chipOptions = FILTERS.map(f => { const n = counts[f.id] ?? 0; return { id: f.id, name: n ? `${tr(f.name)} · ${n}` : tr(f.name), tone: f.id === 'you' && n ? 'warn' as const : undefined }; });
   const canCreate = role && role !== 'viewer';
   return (
     <Screen>
       <Stack.Screen options={{ title: channel ? `# ${channel.name}` : '', headerRight: () => (
         <View style={{ flexDirection: 'row' }}>
+          {isApprover(role) && <IconButton name="cash-outline" label="Pay out" onPress={() => router.push(`/channel/${id}/payouts`)} />}
           <IconButton name="bar-chart-outline" label="Channel reports" onPress={() => router.push(`/channel/${id}/reports`)} />
           <IconButton name="ellipsis-vertical" label="More" onPress={() => setMenu(true)} />
         </View>) }} />
       <View style={{ paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderColor: t.border, backgroundColor: t.card }}>
-        {mineCount > 0 && filter !== 'you' && (
-          <Press accessibilityRole="button" onPress={() => setFilter('you')}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, marginBottom: 10, borderRadius: 12,
-              backgroundColor: pressed ? t.surface : t.warnSoft })}>
-            <Ionicons name="alert-circle" size={20} color={t.warn} />
-            <Text style={{ flex: 1, color: t.text, fontSize: 14 }}>
-              {[toReview ? `${toReview} waiting for your approval` : null, toFix ? `${toFix} of yours to finish` : null].filter(Boolean).join(' · ')}
-            </Text>
-            <Text style={{ color: t.warn, fontWeight: '700', fontSize: 14 }}>Show</Text>
-          </Press>
-        )}
-        <Chips scroll options={chipOptions} value={filter} onChange={setFilter} />
-        {filter === 'you' && shown.some(needsMe) && (() => {
-          // approve everything waiting on you here in one go; each expense keeps its own rules (limits, owner sign-off)
-          const ids = shown.filter(needsMe).map(r => r.id);
-          return <Button small icon="checkmark-done" title={`Approve all ${ids.length}`} busy={busy} style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={async () => {
-            if (!(await confirmAsync(`Approve ${ids.length} expenses`, `Approve every expense waiting on you in #${channel?.name}? You can still reopen one later.`, 'Approve all', 'Cancel'))) return;
+        <Chips scroll fade={t.card} options={chipOptions} value={filter} onChange={setFilter} />
+        {filter === 'you' && shown.some(approvable) && (() => {
+          // approve everything of other people's that waits on you here; each expense keeps its own rules (limits, owner sign-off)
+          const ids = shown.filter(approvable).map(r => r.id);
+          return <Button small icon="checkmark-done" title={`Approve ${ids.length}`} busy={busy} style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={async () => {
+            if (!(await confirmAsync(`Approve ${ids.length} ${ids.length === 1 ? 'expense' : 'expenses'}`,
+              `Approve the ${ids.length} ${ids.length === 1 ? 'expense' : 'expenses'} other people submitted in #${channel?.name}? Approval can't be undone in one step; each would need reopening.`, 'Approve', 'Cancel'))) return;
             setBusy(true);
             try {
-              const { results } = await api<{ results: { ok: boolean; error?: string }[] }>('POST', '/threads/bulk-transition', { ids: ids.slice(0, 50), to: 'approved' });
+              const results: { ok: boolean; error?: string }[] = [];
+              for (let i = 0; i < ids.length; i += 50) // the server takes 50 at a time
+                results.push(...(await api<{ results: { ok: boolean; error?: string }[] }>('POST', '/threads/bulk-transition', { ids: ids.slice(i, i + 50), to: 'approved' })).results);
               const bad = results.filter(x => !x.ok);
               Alert.alert(bad.length ? `${results.length - bad.length} approved, ${bad.length} not` : `${results.length} approved`, [...new Set(bad.map(b => b.error))].join('\n'));
               fetchPage(0); loadCounts();
@@ -164,12 +164,13 @@ export default function ChannelThreads() {
           <Text style={{ color: t.muted, fontSize: 12, paddingTop: 8 }}>{channel.my_scope === 'own' ? 'You see only your own records here.' : 'You see your own records and those of the people assigned to you.'}</Text>
         )}
         {!!channel?.subchannels?.length && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 10 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 4, paddingTop: 6, alignItems: 'center' }}>
+            <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600', marginRight: 4 }}>Sub-channels</Text>
             {channel.subchannels.map(c => (
-              <Press key={c.id} accessibilityRole="link" onPress={() => router.push(`/channel/${c.id}`)}
-                style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 10, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: t.primarySoft }}>
-                <Ionicons name="return-down-forward" size={14} color={t.primaryDark} />
-                <Text style={{ color: t.primaryDark, fontWeight: '600', fontSize: 13 }}>{c.name}</Text>
+              <Press key={c.id} accessibilityRole="link" accessibilityLabel={`Open sub-channel ${c.name}`} onPress={() => router.push(`/channel/${c.id}`)}
+                style={{ minHeight: 44, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Text style={{ color: t.primary, fontWeight: '600', fontSize: 14, textDecorationLine: 'underline' }}>{c.name}</Text>
+                <Ionicons name="chevron-forward" size={14} color={t.primary} />
               </Press>
             ))}
           </ScrollView>
@@ -186,6 +187,8 @@ export default function ChannelThreads() {
       </View>
       {/* edge-to-edge Android does not resize for the keyboard: lift the feed and chat box ourselves */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'} keyboardVerticalOffset={insets.top + 56}>
+      {/* rows slide under a soft edge at the top, so one cut off mid-group reads as "more above", not as a post with no author */}
+      {/^#[0-9a-f]{6}$/i.test(t.bg) && <LinearGradient pointerEvents="none" colors={[t.bg, `${t.bg}00`]} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 20, zIndex: 1 }} />}
       <FlatList
         inverted // chat order: newest at the bottom, scroll up for older
         data={shown}
@@ -207,13 +210,20 @@ export default function ChannelThreads() {
                   <View style={{ flex: 1, height: 1, backgroundColor: t.border }} />
                 </View>
               )}
-              <FeedMessage item={item} grouped={grouped} />
+              <FeedMessage item={item} grouped={grouped} onDecide={approvable(item) ? setDeciding : undefined} />
             </View>
           );
         }}
-        ListEmptyComponent={!loaded ? <Skeleton rows={3} height={120} /> : <View style={{ transform: [{ scaleY: -1 }] }}>{failed ? <LoadFailed error={failed} onRetry={() => fetchPage(0)} /> : filter ? <Empty icon="checkmark-done-outline" title={filter === 'you' ? 'Nothing is waiting on you' : 'Nothing here'} hint="Clear the filter to see everything." />
+        ListEmptyComponent={!loaded ? <Skeleton rows={3} height={120} /> : <View style={{ transform: [{ scaleY: -1 }] }}>{failed ? <LoadFailed error={failed} onRetry={() => fetchPage(0)} /> : filter ? <Empty icon="checkmark-done-outline" title={tr(filter === 'you' ? 'Nothing is waiting on you' : 'Nothing here')} hint={tr('Clear the filter to see everything.')} />
           : <Empty icon="receipt-outline" title={tr('No expenses yet.')} hint="Post the first one below: fill a form, record a voice note or snap a receipt." />}</View>}
       />
+      {canCreate && (sending || hint) && (
+        // a status line that sits on the chat box: what is going out, or why it could not
+        <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: t.card }}>
+          {sending ? <ActivityIndicator size="small" color={t.primary} /> : <Ionicons name="information-circle-outline" size={16} color={t.warn} />}
+          <Text style={{ flex: 1, color: sending ? t.muted : t.warn, fontSize: 13 }} numberOfLines={2}>{sending ? `${tr('Sending')} "${sending}"…` : hint}</Text>
+        </View>
+      )}
       {canCreate ? (
         // a chat box: type "lunch 400" (or "lunch 400, taxi 600") and send; camera, mic and the full form sit beside it
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10, padding: 10, paddingBottom: 12 + insets.bottom, backgroundColor: t.card }}>
@@ -223,10 +233,13 @@ export default function ChannelThreads() {
             <Ionicons name="document-text-outline" size={17} color={t.primary} />
             <Text style={{ color: t.text, fontWeight: '700', fontSize: 13 }}>Form</Text>
           </Press>
-          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', ...inset(t, 3), borderRadius: 22, paddingLeft: 14, paddingRight: 4, minHeight: 44 }}>
-            <TextInput value={quick} onChangeText={setQuick} placeholder="lunch 400, taxi 600" placeholderTextColor={t.faint} multiline
-              accessibilityLabel="Type an expense, like lunch 400" onSubmitEditing={quickSend} blurOnSubmit numberOfLines={1}
-              style={[{ flex: 1, color: t.text, fontSize: 16, paddingVertical: 11, maxHeight: 120 }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null]} />
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', ...inset(t, 3), borderRadius: 22, paddingLeft: 14, paddingRight: 4, minHeight: 44, marginRight: 4 }}>
+            <TextInput value={quick} onChangeText={x => { setQuick(x); setHint(null); }} placeholder={tr('lunch 400, taxi 600')} placeholderTextColor={t.faint} multiline
+              accessibilityLabel={tr('Type an expense, like lunch 400')} onSubmitEditing={quickSend} blurOnSubmit numberOfLines={1}
+              style={[{ flex: 1, color: t.text, fontSize: 16, paddingVertical: 11, maxHeight: 120,
+                // Urdu reads right to left: once the line holds Arabic script, it lines up on the right
+                textAlign: /[\u0600-\u06FF]/.test(quick) ? 'right' : 'left', writingDirection: /[\u0600-\u06FF]/.test(quick) ? 'rtl' : 'ltr' },
+                Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null]} />
             {!quick.trim() && <IconButton name="camera-outline" label="Receipt photo" color={t.muted} onPress={() => setPhotoSheet(true)} />}
           </View>
           {quick.trim()
@@ -239,16 +252,24 @@ export default function ChannelThreads() {
         </View>
       )}
       </KeyboardAvoidingView>
-      <Sheet visible={formMenu} onClose={() => setFormMenu(false)} title="Open a form" options={[
-        { icon: 'receipt-outline', label: 'Expense', hint: 'One receipt or invoice, with as many lines as it has', onPress: () => router.push(`/channel/${id}/new`) },
-        { icon: 'grid-outline', label: 'Several at once', hint: 'A spreadsheet: one row per expense', onPress: () => router.push(`/channel/${id}/new?view=sheet`) },
-        { icon: 'wallet-outline', label: 'Advance', hint: 'Money given before it is spent', onPress: () => router.push(`/channel/${id}/new?kind=advance`) },
+      <Sheet visible={!!deciding} onClose={() => setDeciding(null)} title={deciding ? `${deciding.title ?? deciding.vendor ?? 'Expense'} · ${deciding.currency} ${deciding.amount ?? ''}` : ''} options={deciding ? [
+        { icon: 'checkmark-circle-outline', label: 'Approve', hint: 'Its own rules still apply (limits, owner sign-off)', onPress: async () => {
+          const d = deciding; setDeciding(null);
+          try { await api('POST', `/threads/${d.id}/transition`, { to: 'approved' }); Alert.alert('Approved'); fetchPage(0); loadCounts(); }
+          catch (e) { Alert.alert(tr('Error'), errMsg(e)); }
+        } },
+        // asking and rejecting need a written reason, which the expense's own screen collects
+        { icon: 'help-circle-outline', label: 'Ask a question', hint: 'Opens the expense to write it', onPress: () => { const d = deciding; setDeciding(null); router.push(`/thread/${d.id}`); } },
+        { icon: 'close-circle-outline', label: 'Reject', hint: 'Opens the expense to give a reason', onPress: () => { const d = deciding; setDeciding(null); router.push(`/thread/${d.id}`); } },
+      ] : []} />
+      <Sheet visible={formMenu} onClose={() => setFormMenu(false)} title={tr('Open a form')} options={[
+        { icon: 'receipt-outline', label: tr('Expense'), hint: tr('One receipt or invoice, with as many lines as it has'), onPress: () => router.push(`/channel/${id}/new`) },
+        { icon: 'grid-outline', label: tr('Several at once'), hint: tr('A spreadsheet: one row per expense'), onPress: () => router.push(`/channel/${id}/new?view=sheet`) },
+        { icon: 'wallet-outline', label: tr('Advance'), hint: tr('Money given before it is spent'), onPress: () => router.push(`/channel/${id}/new?kind=advance`) },
       ]} />
       <Sheet visible={menu} onClose={() => setMenu(false)} title={channel ? `# ${channel.name}` : ''} options={[
-        { icon: 'bar-chart-outline', label: 'Reports', hint: 'PDF and Excel for this channel', onPress: () => router.push(`/channel/${id}/reports`) },
         { icon: 'people-outline', label: tr('Members'), hint: 'Invites, limits, delegation', onPress: () => router.push(`/channel/${id}/members`) },
         { icon: 'repeat-outline', label: 'Recurring expenses', onPress: () => router.push(`/channel/${id}/recurring`) },
-        ...(isApprover(role) ? [{ icon: 'cash-outline' as const, label: 'Pay out', hint: 'Pay a person everything approved, with one slip', onPress: () => router.push(`/channel/${id}/payouts`) }] : []),
         ...(isApprover(role) ? [{ icon: 'shield-checkmark-outline' as const, label: tr('Audit log'), onPress: () => router.push(`/channel/${id}/audit`) }] : []),
         ...(role === 'owner' && channel && !channel.parent_id ? [{ icon: 'git-branch-outline' as const, label: 'New sub-channel', hint: 'Starts with the same members', onPress: () => setSubName('') }] : []),
         ...(role === 'owner' ? [{ icon: 'settings-outline' as const, label: tr('Settings'), onPress: () => router.push(`/channel/${id}/settings`) }] : []),

@@ -757,30 +757,40 @@ export function OutboxBanner() {
 }
 
 // one line that scrolls sideways (filters on small screens), or wrapped lines
-const ChipsWrap = ({ children }: { children: ReactNode }) => <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityRole="radiogroup">{children}</View>;
-const ChipsScroll = ({ children }: { children: ReactNode }) => <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10, padding: 8 }} style={{ marginHorizontal: -8, marginVertical: -8 }} accessibilityRole="radiogroup">{children}</ScrollView>;
-export function Chips<T extends string>({ options, value, onChange, label, scroll }: {
-  options: { id: T; name: string; icon?: IconName }[]; value: T | null; onChange: (v: T | null) => void; label?: string; scroll?: boolean;
+const ChipsWrap = ({ children }: { children: ReactNode }) => <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{children}</View>;
+/** One line that scrolls sideways; the right edge fades into `fade` (the surface behind it) so cut-off chips read as "more". */
+function ChipsScroll({ children, fade }: { children: ReactNode; fade?: string }) {
+  const t = useTheme(), c = fade ?? t.bg;
+  const solid = /^#[0-9a-f]{6}$/i.test(c); // a fade needs a solid colour; translucent glass surfaces skip it
+  return (
+    <View style={{ marginHorizontal: -8, marginVertical: -8 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10, padding: 8, paddingRight: 32 }}>{children}</ScrollView>
+      {solid && <LinearGradient pointerEvents="none" colors={[`${c}00`, c]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 28 }} />}
+    </View>
+  );
+}
+export function Chips<T extends string>({ options, value, onChange, label, scroll, fade }: {
+  /** tone 'warn': an unselected chip that wants attention (something is waiting) shows the warning tint */
+  options: { id: T; name: string; icon?: IconName; tone?: 'warn' }[]; value: T | null; onChange: (v: T | null) => void; label?: string; scroll?: boolean; fade?: string;
 }) {
   const t = useTheme();
-  const Wrap = scroll ? ChipsScroll : ChipsWrap;
+
   return (
     <View style={{ gap: 8 }}>
       {label ? <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600', letterSpacing: 0.3 }}>{label}</Text> : null}
-      <Wrap>
-        {options.map(o => {
+      {(() => { const items = options.map(o => {
           const on = o.id === value;
           return (
-            <Press key={o.id} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => onChange(on ? null : o.id)}
- 
+            // a toggle button, not a radio: tapping the chosen chip again clears it
+            <Press key={o.id} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onChange(on ? null : o.id)}
               style={({ pressed }) => ({ minHeight: 40, flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 14, borderRadius: radius.pill,
-                ...(on || pressed ? inset(t, 3) : raised(t, 3)) })}>
-              {on ? <Ionicons name="checkmark" size={16} color={t.primary} /> : o.icon && <Ionicons name={o.icon} size={16} color={t.muted} />}
-              <Text style={{ color: on ? t.primaryDark : t.text, fontWeight: on ? '700' : '500', fontSize: 13 }}>{o.name}</Text>
+                ...(on || pressed ? inset(t, 3) : raised(t, 3)), ...(!on && o.tone === 'warn' && { backgroundColor: t.warnSoft }) })}>
+              {on ? <Ionicons name="checkmark" size={16} color={t.primary} /> : o.icon && <Ionicons name={o.icon} size={16} color={o.tone === 'warn' ? t.warn : t.muted} />}
+              <Text style={{ color: on ? t.primaryDark : o.tone === 'warn' ? t.warn : t.text, fontWeight: on || o.tone === 'warn' ? '700' : '500', fontSize: 13 }}>{o.name}</Text>
             </Press>
           );
-        })}
-      </Wrap>
+        });
+        return scroll ? <ChipsScroll fade={fade}>{items}</ChipsScroll> : <ChipsWrap>{items}</ChipsWrap>; })()}
     </View>
   );
 }

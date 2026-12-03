@@ -5,6 +5,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 export type Lang = 'en' | 'ur';
 
 const ur: Record<string, string> = {
+  // channel screen
+  'Needs you': 'آپ کے لیے', 'Waiting': 'منتظر', 'To pay': 'ادائیگی باقی', 'Done': 'مکمل',
+  'lunch 400, taxi 600': 'کھانا 400، ٹیکسی 600', 'Type an expense, like lunch 400': 'خرچ لکھیں، جیسے کھانا 400',
+  'Needs details · tap to fill in': 'تفصیل باقی · بھرنے کے لیے ٹیپ کریں', 'Add amount': 'رقم ڈالیں',
+  "Couldn't turn the voice note into text · open to try again": 'آواز کو متن میں نہیں بدلا جا سکا · دوبارہ کوشش کے لیے کھولیں',
+  'Add how much, like "lunch 400".': 'رقم لکھیں، جیسے "کھانا 400"۔', 'Sending': 'بھیجا جا رہا ہے',
+  'Open a form': 'فارم کھولیں', 'Expense': 'خرچ', 'One receipt or invoice, with as many lines as it has': 'ایک رسید یا بل، جتنی لائنیں ہوں',
+  'Several at once': 'ایک ساتھ کئی', 'A spreadsheet: one row per expense': 'جدول: ہر خرچ کی ایک قطار', 'Advance': 'پیشگی',
+  'Money given before it is spent': 'خرچ سے پہلے دی گئی رقم', 'Nothing is waiting on you': 'آپ کے لیے کچھ باقی نہیں',
+  'Nothing here': 'یہاں کچھ نہیں', 'Clear the filter to see everything.': 'سب دیکھنے کے لیے فلٹر ہٹائیں۔',
   'Channels': 'چینلز', 'Search': 'تلاش', 'Dashboard': 'ڈیش بورڈ', 'Alerts': 'اطلاعات', 'Profile': 'پروفائل',
   'Sign in': 'سائن ان', 'Create account': 'اکاؤنٹ بنائیں', 'I have an account': 'میرا اکاؤنٹ ہے', 'Create an account': 'نیا اکاؤنٹ',
   'Email': 'ای میل', 'Password': 'پاس ورڈ', 'Full name': 'پورا نام', 'Record expenses like chat messages.': 'اخراجات چیٹ کی طرح درج کریں۔',

@@ -868,19 +868,34 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
     await audit(pool, req.uid, id, 'channel_members', user, 'DELETE', null, null);
   } },
   { m: 'GET', p: '/channels/:id/threads', h: async req => {
-    if (!(await channelRole(pool, req.uid, req.params.id as string))) fail(404, 'channel not found');
+    const role = await channelRole(pool, req.uid, req.params.id as string);
+    if (!role) fail(404, 'channel not found');
     const limit = Math.min(Number(req.query.limit) || 30, 100), offset = Math.max(Number(req.query.offset) || 0, 0);
-    // channel feed: each expense is a message, with its first photo/voice note, transcript and latest reply as preview
+    // a filter runs here, not on the loaded page, so its count and its rows always agree
+    const STATUS = ['draft', 'submitted', 'under_review', 'needs_info', 'approved', 'unpaid', 'paid', 'rejected', 'closed'];
+    const statuses = String(req.query.status ?? '').split(',').filter(x => STATUS.includes(x));
+    let filter = '', fparams: unknown[] = [];
+    if (req.query.filter === 'you') { // what needs this person: others' expenses to decide on (approvers), their own to finish
+      filter = ` AND ((${isApprover(role) ? 1 : 0} = 1 AND t.created_by <> ? AND t.status IN ('submitted','under_review')) OR (t.created_by = ? AND t.status IN ('draft','needs_info')))`;
+      fparams = [req.uid, req.uid];
+    } else if (statuses.length) { filter = ' AND t.status IN (?)'; fparams = [statuses]; }
+    // channel feed: each expense is a message, with its first photo/voice note, transcript and latest reply as preview;
+    // dup marks another visible expense here with the same amount, vendor and date
     const list = await rows(pool, `SELECT x.*,
+        (SELECT 1 FROM threads o WHERE o.channel_id = x.channel_id AND o.id <> x.id AND x.amount IS NOT NULL AND o.amount = x.amount
+          AND o.expense_date <=> x.expense_date AND LOWER(COALESCE(o.vendor, '')) = LOWER(COALESCE(x.vendor, '')) AND o.status <> 'rejected' AND ${visibleSql('o')} LIMIT 1) AS dup,
         (SELECT JSON_OBJECT('id', m.attachment_id, 'type', m.type, 'mime', a.mime) FROM thread_messages m JOIN attachments a ON a.id = m.attachment_id
           WHERE m.thread_id = x.id AND m.type IN ('image','voice','file') AND m.author_id = x.created_by ORDER BY m.created_at LIMIT 1) AS preview_att,
-        (SELECT m.body FROM thread_messages m WHERE m.thread_id = x.id AND m.type = 'system' AND m.body LIKE '%Transcript%' ORDER BY m.created_at LIMIT 1) AS transcript,
+        (SELECT tr.text FROM transcripts tr WHERE tr.thread_id = x.id ORDER BY tr.created_at LIMIT 1) AS transcript,
+        (SELECT 1 FROM thread_messages m WHERE m.thread_id = x.id AND m.type = 'system' AND m.body LIKE 'Transcription failed%'
+          AND NOT EXISTS (SELECT 1 FROM transcripts tr WHERE tr.thread_id = x.id) LIMIT 1) AS transcribe_failed,
         (SELECT JSON_OBJECT('body', m.body, 'author', u.full_name, 'at', m.created_at) FROM thread_messages m JOIN users u ON u.id = m.author_id
           WHERE m.thread_id = x.id AND m.type = 'text' ORDER BY m.created_at DESC LIMIT 1) AS last_reply
-      FROM (${THREAD_SELECT} WHERE t.channel_id = ? AND ${visibleSql()} ORDER BY t.created_at DESC LIMIT ? OFFSET ?) x`, [req.params.id, req.uid, limit, offset]);
-    return list.map(({ preview_att: p, ...t }) => ({ ...t,
+      FROM (${THREAD_SELECT} WHERE t.channel_id = ? AND ${visibleSql()}${filter} ORDER BY t.created_at DESC LIMIT ? OFFSET ?) x`,
+      [req.uid, req.params.id, req.uid, ...fparams, limit, offset]);
+    return list.map(({ preview_att: p, dup, transcribe_failed: tf, ...t }) => ({ ...t, possible_duplicate: !!dup, transcribe_failed: !!tf,
       preview: p ? { type: p.type, mime: p.mime, url: signedFileUrl(base(req), p.id) } : null,
-      transcript: t.transcript ? String(t.transcript).replace(/^[^:]*:\s*/, '') : null }));
+      transcript: t.transcript ?? null }));
   } },
   // filter-chip counts over every visible expense in the channel, not just the loaded page
   { m: 'GET', p: '/channels/:id/counts', h: async req => {

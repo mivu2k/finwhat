@@ -17,3 +17,8 @@ test('quick line extras: date words, payment method, category name', () => {
   assert.equal(quickMeta('lunch 400 jazzcash', '2026-12-03').method, 'wallet');
   assert.deepEqual(parseQuickList(quickMeta('taxi 600 kal card', '2026-12-03').rest).items, [{ description: 'Taxi', amount: 600 }]);
 });
+
+test('quick list: Urdu digits and the Urdu comma', () => {
+  assert.deepEqual(parseQuickList('کھانا ۴۰۰\nٹیکسی ۱٬۲۰۰').items.map(i => i.amount), [400, 1200]);
+  assert.deepEqual(parseQuickList('چائے ٥٠').items, [{ description: 'چائے', amount: 50 }]);
+});

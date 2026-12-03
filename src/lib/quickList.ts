@@ -3,9 +3,11 @@
  * The amount is the last number on the line (or the first, when the line starts with it); the rest is the description.
  */
 export type QuickItem = { description: string; amount: number };
+/** Urdu (۰-۹) and Arabic (٠-٩) digits, the Arabic comma and thousands separator, read as their Latin forms. */
+export const latinDigits = (s: string) => s.replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06F0)).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[،٬]/g, ',');
 export function parseQuickList(text: string): { items: QuickItem[]; bad: string[] } {
   const items: QuickItem[] = [], bad: string[] = [];
-  for (const raw of text.split(/\r?\n|;/)) {
+  for (const raw of latinDigits(text).split(/\r?\n|;/)) {
     const line = raw.trim();
     if (!line) continue;
     const nums = [...line.matchAll(/\d[\d,]*(?:\.\d+)?\s*k?\b/gi)];

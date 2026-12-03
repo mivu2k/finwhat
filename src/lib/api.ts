@@ -155,6 +155,7 @@ export type User = { id: string; email: string; full_name: string | null; defaul
 export type Payment = { id: string; amount: number; method: string; reference: string | null; paid_on: string; recorded_by: string };
 export type Field = { value: string | number | null; confidence: number };
 export type Thread = {
+  possible_duplicate?: boolean; transcribe_failed?: boolean;
   id: string; channel_id: string; created_by: string; status: Status; source_type: 'form' | 'voice' | 'photo';
   title: string | null; amount: number | null; currency: string; fx_rate: number | null; category_id: string | null;
   vendor: string | null; expense_date: string | null; payment_method: string | null; tag: string | null; notes: string | null;
