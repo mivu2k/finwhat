@@ -60,7 +60,8 @@ export default function Voice() {
       if (!p.granted) return Alert.alert(tr('Error'), 'Microphone permission denied');
       setHeard({ final: '', partial: '' }); fileUri.current = null; setStarted(Date.now()); setElapsed(0); setListening(true);
       Speech.start({ lang: 'en-US', interimResults: true, continuous: true, requiresOnDeviceRecognition: Speech.supportsOnDeviceRecognition(),
-        contextualStrings: ['lunch', 'dinner', 'fuel', 'petrol', 'taxi', 'rickshaw', 'hotel', 'tea', 'chai', 'cash', 'card', 'thousand', 'hundred', 'rupees'], addsPunctuation: true, recordingOptions: { persist: true } });
+        contextualStrings: ['lunch', 'dinner', 'fuel', 'petrol', 'taxi', 'rickshaw', 'hotel', 'tea', 'chai', 'cash', 'card', 'thousand', 'hundred', 'rupees'], addsPunctuation: false, recordingOptions: { persist: true },
+        androidIntentOptions: { EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 3000, EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 3000, EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS: 10000 } });
       return;
     }
     try { await recorder.prepareToRecordAsync(); recorder.record(); }

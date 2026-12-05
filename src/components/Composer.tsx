@@ -1,5 +1,5 @@
-import { useRef, useState, type ComponentRef } from 'react';
-import { Platform, Text, TextInput, View, type TextInputKeyPressEvent } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Keyboard, Platform, Text, TextInput, View, type TextInputKeyPressEvent } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Press, Avatar, IconButton, radius, useTheme } from '../lib/ui';
@@ -26,6 +26,8 @@ export function Composer({ value, onChange, onSend, onAttach, members, placehold
 }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
+  const [kb, setKb] = useState(false);
+  useEffect(() => { const a = Keyboard.addListener('keyboardDidShow', () => setKb(true)), b = Keyboard.addListener('keyboardDidHide', () => setKb(false)); return () => { a.remove(); b.remove(); }; }, []);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const [height, setHeight] = useState(24);
   const [sending, setSending] = useState(false);
@@ -49,7 +51,7 @@ export function Composer({ value, onChange, onSend, onAttach, members, placehold
   };
 
   return (
-    <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 12 + insets.bottom, gap: 8, backgroundColor: t.container }}>
+    <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8 + (kb ? 0 : insets.bottom), gap: 8, backgroundColor: t.container }}>
       {matches.length > 0 && (
         <View accessibilityRole="menu" style={{ backgroundColor: t.containerHigh, borderRadius: radius.md, paddingVertical: 6 }}>
           <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600', paddingHorizontal: 14, paddingVertical: 4 }}>Mention someone</Text>
@@ -75,18 +77,18 @@ export function Composer({ value, onChange, onSend, onAttach, members, placehold
         </View>
       )}
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
-        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', backgroundColor: t.containerHigh, borderRadius: 24, paddingHorizontal: 4, paddingVertical: 4 }}>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', backgroundColor: t.containerHigh, borderRadius: 26, paddingHorizontal: 2, minHeight: 52 }}>
           {onAttach && <IconButton name="attach" label="Attach receipt or file" color={t.muted} onPress={onAttach} />}
           <TextInput ref={input} accessibilityLabel={placeholder} value={value} onChangeText={onChange} placeholder={placeholder}
             placeholderTextColor={t.faint} multiline onKeyPress={onKey} blurOnSubmit={false}
             onContentSizeChange={e => setHeight(Math.min(Math.max(24, e.nativeEvent.contentSize.height), 120))}
-            style={[{ flex: 1, minWidth: 0, color: t.text, fontSize: 16, lineHeight: 22, height: Math.max(24, height), marginVertical: 10, paddingHorizontal: 4, paddingVertical: 0 },
+            style={[{ flex: 1, minWidth: 0, color: t.text, fontSize: 16, lineHeight: 22, height: Math.max(24, height), marginVertical: 14, paddingHorizontal: 4, paddingVertical: 0 },
               Platform.OS === 'web' ? ({ outlineStyle: 'none', resize: 'none' } as object) : { textAlignVertical: 'top' }]} />
           <IconButton name="at" label="Mention someone" color={query !== undefined ? t.primary : t.muted}
             onPress={() => { onChange(value && !/\s$/.test(value) ? `${value} @` : `${value}@`); input.current?.focus(); }} />
         </View>
         <Press accessibilityRole="button" accessibilityLabel="Send" onPress={send} disabled={!canSend}
-          style={({ pressed }) => ({ width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center',
+          style={({ pressed }) => ({ width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center',
             backgroundColor: canSend ? (pressed ? t.primaryDark : t.primary) : t.surface })}>
           <Ionicons name="send" size={20} color={canSend ? t.primaryText : t.faint} />
         </Press>

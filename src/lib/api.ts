@@ -179,7 +179,7 @@ export type LineItem = { id?: string; status?: ItemStatus; reason?: string | nul
 export type Message = {
   id: string; author_id: string | null; type: 'text' | 'system' | 'image' | 'voice' | 'file'; body: string | null; created_at: string; attachment_id?: string | null;
   author: { full_name: string | null } | null; attachment: { url: string; mime: string } | null; item_id?: string | null;
-  reply: { body: string; author: string | null } | null; reactions: Record<string, string[]> | null;
+  reply: { body: string; author: string | null } | null; reply_to?: string | null; nested?: boolean; reactions: Record<string, string[]> | null;
 };
 export type Channel = {
   my_scope?: 'all' | 'own' | 'selected';

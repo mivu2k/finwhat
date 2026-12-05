@@ -220,7 +220,14 @@ export default function ThreadScreen() {
   const originMsgs = msgs.filter(m => origin.has(m.id));
   // evidence files live in the advance account, not in the discussion
   const evidence = new Set((thread.settlements ?? []).map(s => s.attachment_id));
-  const feed = msgs.filter(m => !origin.has(m.id) && !(m.attachment_id && evidence.has(m.attachment_id)));
+  const shownMsgs = msgs.filter(m => !origin.has(m.id) && !(m.attachment_id && evidence.has(m.attachment_id)));
+  const ids = new Set(shownMsgs.map(m => m.id));
+  const root = (m: Message): string => { let r = m, n = 0; while (r.reply_to && ids.has(r.reply_to) && n++ < 50) r = shownMsgs.find(x => x.id === r.reply_to)!; return r.id; };
+  const feed: (Message & { nested?: boolean })[] = [];
+  for (const m of shownMsgs) if (!m.reply_to || !ids.has(m.reply_to)) {
+    feed.push(m);
+    for (const r of shownMsgs) if (r !== m && r.reply_to && ids.has(r.reply_to) && root(r) === m.id) feed.push({ ...r, nested: true });
+  }
   const replies = feed.filter(m => m.type !== 'system').length;
   const myTurn = actions.length > 0 || canPay;
   const NEXT: Record<Status, [string, string]> = { // [your turn, someone else's turn]
@@ -453,8 +460,8 @@ export default function ThreadScreen() {
             const mine = m.author_id === uid;
             const url = m.attachment?.url;
             return (
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <Avatar name={m.author?.full_name ?? '?'} size={34} />
+              <View style={{ flexDirection: 'row', gap: 10, marginLeft: m.nested ? 44 : 0, marginTop: m.nested ? -6 : 0 }}>
+                <Avatar name={m.author?.full_name ?? '?'} size={m.nested ? 26 : 34} />
                 <View style={{ flex: 1, gap: 2 }}>
                 <View style={{ backgroundColor: mine ? t.primarySoft : t.card, borderRadius: radius.lg, borderTopLeftRadius: 6, padding: 12, gap: 6, ...(mine ? {} : shadow(t)), shadowOpacity: mine ? 0 : 0.05 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
@@ -464,7 +471,7 @@ export default function ThreadScreen() {
                   {m.item_id && (
                     <Text style={{ color: t.primary, fontSize: 11, fontWeight: '700' }}>On item · {thread.line_items?.find(i => i.id === m.item_id)?.description ?? 'removed item'}</Text>
                   )}
-                  {m.reply && (
+                  {m.reply && !m.nested && (
                     <View style={{ paddingHorizontal: 10, paddingVertical: 6, backgroundColor: t.primarySoft, borderRadius: 8, gap: 2 }}>
                       <Text style={{ color: t.primaryDark, fontSize: 11, fontWeight: '700' }}><Ionicons name="return-down-forward" size={11} /> {tr('Reply')} · {m.reply.author ?? ''}</Text>
                       <Text style={{ color: t.text, fontSize: 12 }} numberOfLines={2}>{m.reply.body}</Text>
