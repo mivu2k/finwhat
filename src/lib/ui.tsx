@@ -425,7 +425,7 @@ export function DateField({ label, value, onChangeText, optional, style }: {
           const on = value === d;
           return (
             <Press key={name} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onChangeText(d)}
-              style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center', ...(on ? inset(t, 3) : raised(t, 3)) }}>
+              style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center', ...(on ? { ...inset(t, 3), backgroundColor: t.primarySoft, borderWidth: 1.5, borderColor: t.primary } : raised(t, 3)) }}>
               <Text style={{ color: on ? t.primaryDark : t.text, fontSize: 13, fontWeight: on ? '700' : '500' }}>{name}</Text>
             </Press>
           );
@@ -769,9 +769,9 @@ function ChipsScroll({ children, fade }: { children: ReactNode; fade?: string })
     </View>
   );
 }
-export function Chips<T extends string>({ options, value, onChange, label, scroll, fade }: {
+export function Chips<T extends string>({ options, value, onChange, label, scroll, fade, grid }: {
   /** tone 'warn': an unselected chip that wants attention (something is waiting) shows the warning tint */
-  options: { id: T; name: string; icon?: IconName; tone?: 'warn' }[]; value: T | null; onChange: (v: T | null) => void; label?: string; scroll?: boolean; fade?: string;
+  options: { id: T; name: string; icon?: IconName; tone?: 'warn' }[]; value: T | null; onChange: (v: T | null) => void; label?: string; scroll?: boolean; fade?: string; grid?: boolean;
 }) {
   const t = useTheme();
 
@@ -784,6 +784,7 @@ export function Chips<T extends string>({ options, value, onChange, label, scrol
             // a toggle button, not a radio: tapping the chosen chip again clears it
             <Press key={o.id} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onChange(on ? null : o.id)}
               style={({ pressed }) => ({ minHeight: 40, flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 14, borderRadius: radius.pill,
+                ...(grid && { flexBasis: '46%', flexGrow: 1, justifyContent: 'center' }),
                 ...(on || pressed ? inset(t, 3) : raised(t, 3)), ...(on && { backgroundColor: t.primarySoft, borderWidth: 1.5, borderColor: t.primary }),
                 ...(!on && o.tone === 'warn' && { backgroundColor: t.warnSoft }) })}>
               {on ? <Ionicons name="checkmark" size={16} color={t.primary} /> : o.icon && <Ionicons name={o.icon} size={16} color={o.tone === 'warn' ? t.warn : t.muted} />}
@@ -791,7 +792,7 @@ export function Chips<T extends string>({ options, value, onChange, label, scrol
             </Press>
           );
         });
-        return scroll ? <ChipsScroll fade={fade}>{items}</ChipsScroll> : <ChipsWrap>{items}</ChipsWrap>; })()}
+        return grid ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>{items}</View> : scroll ? <ChipsScroll fade={fade}>{items}</ChipsScroll> : <ChipsWrap>{items}</ChipsWrap>; })()}
     </View>
   );
 }

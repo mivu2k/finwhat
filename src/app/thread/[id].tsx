@@ -55,7 +55,7 @@ function PaymentForm({ thread, onDone }: { thread: Thread; onDone: () => void })
     <View style={{ gap: 14, backgroundColor: t.surface, borderRadius: radius.md, padding: 14 }}>
       <Text accessibilityRole="header" style={{ color: t.text, fontSize: 16, fontWeight: '700' }}>{thread.kind === 'advance' ? 'Record handover' : tr('Record payment')}</Text>
       <Field icon="cash-outline" label={`${tr('Amount')} (up to ${money(remaining, thread.currency)})`} placeholder="0.00" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
-      <Chips scroll label="Paid by" options={[['cash', 'Cash', 'cash-outline'], ['bank_transfer', 'Bank', 'business-outline'], ['card', 'Card', 'card-outline'], ['wallet', 'Wallet', 'wallet-outline']]
+      <Chips grid label="Paid by" options={[['cash', 'Cash', 'cash-outline'], ['bank_transfer', 'Bank', 'business-outline'], ['card', 'Card', 'card-outline'], ['wallet', 'Wallet', 'wallet-outline']]
         .map(([id, name, icon]) => ({ id, name, icon: icon as IconName }))} value={method} onChange={setMethod} />
       <Field label={tr('Reference no.')} placeholder="Optional" value={reference} onChangeText={setReference} />
       <DateField label={tr('Paid on')} value={paidOn} onChangeText={setPaidOn} />
