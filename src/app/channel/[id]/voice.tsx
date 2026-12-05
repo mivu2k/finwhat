@@ -20,7 +20,7 @@ export default function Voice() {
   const pulse = useRef(new Animated.Value(0)).current;
   // phone-only mode on Android: the phone's own speech recognizer writes the text while it records, no internet needed
   // the phone's own speech engine (Google, Samsung...); fully offline where it supports that, else it may use the network
-  const onDevice = MODE === 'local' && Platform.OS === 'android' && Speech.isRecognitionAvailable();
+  const onDevice = MODE === 'local' && Platform.OS !== 'web' && Speech.isRecognitionAvailable();
   const [listening, setListening] = useState(false);
   const [heard, setHeardState] = useState({ final: '', partial: '' });
   const heardRef = useRef(heard);
@@ -39,7 +39,7 @@ export default function Voice() {
   useSpeechRecognitionEvent('error', async e => {
     setListening(false);
     if (e.error === 'language-not-supported' || e.error === 'network') {
-      await Speech.androidTriggerOfflineModelDownload({ locale: 'en-US' }).catch(() => {});
+      if (Platform.OS === 'android') await Speech.androidTriggerOfflineModelDownload({ locale: 'en-US' }).catch(() => {});
       Alert.alert('Offline speech not ready', 'The phone is getting its English speech model. Try again in a minute, or record now and fill the form by hand.');
     } else if (e.error !== 'no-speech' && e.error !== 'aborted' && !(e.error === 'client' && stopping.current)) Alert.alert(tr('Error'), e.message);
   });

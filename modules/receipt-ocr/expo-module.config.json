@@ -1,1 +1,1 @@
-{ "platforms": ["android"], "android": { "modules": ["expo.modules.receiptocr.ReceiptOcrModule"] } }
+{ "platforms": ["android", "apple"], "android": { "modules": ["expo.modules.receiptocr.ReceiptOcrModule"] }, "apple": { "modules": ["ReceiptOcrModule"] } }

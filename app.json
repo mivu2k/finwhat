@@ -8,7 +8,17 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.finwhat.expensechat",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Take photos of receipts.",
+        "NSPhotoLibraryUsageDescription": "Pick receipt photos.",
+        "NSMicrophoneUsageDescription": "Record voice notes about expenses.",
+        "NSSpeechRecognitionUsageDescription": "Turn voice notes into text on this phone.",
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        }
+      }
     },
     "android": {
       "adaptiveIcon": {

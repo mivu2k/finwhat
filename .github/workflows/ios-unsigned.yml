@@ -1,0 +1,30 @@
+# Builds an unsigned iPhone app (.ipa) on a GitHub Mac runner. Sign and install it from Linux/WSL with
+# a free Apple ID:  xtool install ExpenseChat-unsigned.ipa   (free-account installs stop opening after 7 days)
+name: iOS unsigned IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios-build]
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx expo prebuild --platform ios --clean --no-install
+      - run: cd ios && pod install
+      - name: Build for device, without signing
+        run: |
+          xcodebuild -workspace ios/ExpenseChat.xcworkspace -scheme ExpenseChat -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Package .ipa
+        run: |
+          mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/ExpenseChat.app Payload/
+          zip -qry ExpenseChat-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: ExpenseChat-unsigned-ipa, path: ExpenseChat-unsigned.ipa, retention-days: 14 }
