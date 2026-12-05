@@ -11,7 +11,7 @@ const ITEM_COLOR: Record<ItemStatus, string> = { pending: '#64748B', approved: '
 const statusOf = (i: LineItem): ItemStatus => i.status ?? 'pending';
 
 function ItemPill({ status }: { status: ItemStatus }) {
-  const base = ITEM_COLOR[status], c = useIsDark() ? mix(base, '#FFFFFF', 0.45) : base; // lifted to read on dark glass
+  const base = ITEM_COLOR[status], c = useIsDark() ? mix(base, '#FFFFFF', 0.45) : mix(base, '#000000', 0.25); // lifted to read on dark glass
   return (
     <View accessibilityLabel={`Item ${ITEM_LABEL[status]}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: base + '2E', borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2 }}>
       <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c }} />

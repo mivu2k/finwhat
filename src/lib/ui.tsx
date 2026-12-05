@@ -59,7 +59,7 @@ export const animateLayout = () => { if (!reduceMotion) LayoutAnimation.configur
 // Flat surfaces: tone steps between ground, card and surface instead of gradients and heavy shadows.
 // Radius: 10/14/20/pill. Spacing: multiples of 4. Type: 28 title, 20 section, 16 list title, 15 body, 13 secondary, 12 caption.
 const light = {
-  bg: '#EEF2F6', card: 'rgba(255,255,255,0.62)', surface: 'rgba(255,255,255,0.4)', text: '#14171B', muted: '#4A525C', faint: '#727B86', border: 'rgba(20,23,27,0.10)',
+  bg: '#EEF2F6', card: 'rgba(255,255,255,0.62)', surface: 'rgba(255,255,255,0.4)', text: '#14171B', muted: '#4A525C', faint: '#5E6670', border: 'rgba(20,23,27,0.10)',
   glassEdge: 'rgba(255,255,255,0.75)', glassShadow: 'rgba(31,41,55,0.12)', blobA: '#7DD3C8', blobB: '#A5B4FC', blobC: '#FBCFE8',
   primary: '#0F766E', primaryDark: '#0B524D', primarySoft: '#DDF1EE', primaryText: '#FFFFFF',
   accent: '#3E6373', danger: '#C02B2B', dangerSoft: '#FBE6E4', warn: '#8A5A00', warnSoft: '#FCEFCF',
@@ -295,7 +295,7 @@ export function StatusPill({ status, small, advance }: { status: Status; small?:
   // for an advance, "paid" means the money was handed over, not that the matter is settled
   const tr = useT(), dk = useIsDark();
   // the label's colour is lifted in dark mode and deepened in light mode so it reads on glass either way
-  const base = STATUS_COLOR[status], c = dk ? mix(base, '#FFFFFF', 0.4) : mix(base, '#000000', 0.15);
+  const base = STATUS_COLOR[status], c = dk ? mix(base, '#FFFFFF', 0.4) : mix(base, '#000000', 0.38); // every status ≥4.5:1 on its pill in light mode
   const text = advance && status === 'paid' ? 'Handed over' : tr(LABEL[status]);
   return (
     <View accessibilityLabel={`Status ${text}`}
@@ -559,8 +559,8 @@ function Backdrop() {
   // web: a solid disc softened by CSS blur. Phones: a native radial gradient, soft by itself (no blur layer needed,
   // which some Android phones can't run and then showed hard solid circles)
   const blob = (c: string, pos: ViewStyle, size: number): ViewStyle => ({ position: 'absolute', width: size, height: size, borderRadius: size / 2, ...pos,
-    ...(web ? { backgroundColor: c, opacity: dk ? 0.4 : 0.6, filter: 'blur(70px)' } as object
-      : { experimental_backgroundImage: `radial-gradient(circle, ${c} 0%, ${c}AA 30%, ${c}00 70%)`, opacity: dk ? 0.7 : 0.75 } as object) });
+    ...(web ? { backgroundColor: c, opacity: dk ? 0.35 : 0.4, filter: 'blur(70px)' } as object
+      : { experimental_backgroundImage: `radial-gradient(circle, ${c} 0%, ${c}AA 30%, ${c}00 70%)`, opacity: dk ? 0.6 : 0.5 } as object) });
   const fill = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as const;
   // liquid: each field drifts and breathes on its own slow loop, so the glass over it is never quite still
   const [drift] = useState(() => [0, 1, 2].map(() => new Animated.Value(0)));
