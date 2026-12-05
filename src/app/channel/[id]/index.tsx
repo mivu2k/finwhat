@@ -26,7 +26,7 @@ function dayLabel(s: string) {
 // what the chat box understands, shown one example at a time as its placeholder
 const EXAMPLES = ['lunch 400, taxi 600', 'fuel 2k yesterday cash', 'hotel 6500 card', 'tea 120 kal jazzcash'];
 const FILTERS: { id: 'approve' | 'mine' | 'pending' | 'unpaid' | 'done'; name: string; statuses: Status[]; who?: 'approver' | 'member' }[] = [
-  { id: 'approve', name: 'Approve', statuses: ['submitted', 'under_review'], who: 'approver' }, // others' only (server)
+  { id: 'approve', name: 'To approve', statuses: ['submitted', 'under_review'], who: 'approver' }, // others' only (server)
   { id: 'mine', name: 'Drafts', statuses: ['draft', 'needs_info'] }, // own only (server)
   { id: 'pending', name: 'Waiting', statuses: ['submitted', 'under_review'], who: 'member' },
   { id: 'unpaid', name: 'To pay', statuses: ['approved', 'unpaid'] },
@@ -57,9 +57,13 @@ export default function ChannelThreads() {
   const [byAmount, setByAmount] = useState(false); // largest first (nearest the chat box), instead of newest
   const [deciding, setDeciding] = useState<Thread | null>(null); // long-pressed expense: decide it without leaving the chat
   /** Approve from the feed: the row updates in place; a short toast confirms (no dialog). */
+  const approving = useRef(new Set<string>());
   const approveOne = async (r: Thread) => {
+    if (approving.current.has(r.id)) return;
+    approving.current.add(r.id);
     try { await api('POST', `/threads/${r.id}/transition`, { to: 'approved' }); Alert.alert(`Approved: ${r.title ?? r.vendor ?? 'expense'}`); fetchPage(0); loadCounts(); }
     catch (e) { Alert.alert(tr('Error'), errMsg(e)); }
+    approving.current.delete(r.id);
   };
   const [sending, setSending] = useState<string | null>(null); // what quick entry is posting right now
   const undoRef = useRef<(() => void) | null>(null); // set during the 3-second hold before a quick line is sent
@@ -146,7 +150,13 @@ export default function ChannelThreads() {
   const match = (f: (typeof FILTERS)[number], r: Thread) => f.statuses.includes(r.status)
     && (f.id === 'approve' ? r.created_by !== uid : f.id === 'mine' ? r.created_by === uid : true);
   // the server already filtered; this keeps a just-changed row from showing under a filter it no longer matches
-  const shown = filter ? rows.filter(r => match(FILTERS.find(f => f.id === filter)!, r)) : rows;
+  const filtered = filter ? rows.filter(r => match(FILTERS.find(f => f.id === filter)!, r)) : rows;
+  const empty = (r: Thread) => r.created_by === uid && r.status === 'draft' && r.amount == null;
+  const shown: (Thread & { folded?: number })[] = [];
+  for (const r of filtered) { // unfiltered feed only: two or more of your empty drafts in a row become "N drafts need details"
+    const last = shown[shown.length - 1];
+    if (!filter && !byAmount && last && empty(r) && empty(last)) last.folded = (last.folded ?? 1) + 1; else shown.push({ ...r });
+  }
   /** What this approver can approve: other people's submitted expenses (never their own drafts). */
   const approvable = (r: Thread) => isApprover(role) && r.created_by !== uid && ['submitted', 'under_review'].includes(r.status);
   // counts come from the server (every visible expense); the loaded page only decides what is shown
@@ -179,8 +189,10 @@ export default function ChannelThreads() {
         <Chips scroll fade={t.card} options={chipOptions} value={filter} onChange={setFilter} />
         {channel && ((counts.waiting_amount ?? 0) > 0 || (counts.to_pay_amount ?? 0) > 0) && (
           <Text accessibilityRole="summary" style={{ paddingTop: 10, fontSize: 14, color: t.muted, fontVariant: ['tabular-nums'] }}>
+            {(counts.approve_amount ?? 0) > 0 && <Text style={{ color: t.warn, fontWeight: '800' }}>{money(counts.approve_amount, channel.base_currency)}</Text>}
+            {(counts.approve_amount ?? 0) > 0 && ` ${tr('waits on you')}  ·  `}
             {(counts.waiting_amount ?? 0) > 0 && <Text style={{ color: t.text, fontWeight: '800' }}>{money(counts.waiting_amount, channel.base_currency)}</Text>}
-            {(counts.waiting_amount ?? 0) > 0 && ` ${tr('waiting')}`}
+            {(counts.waiting_amount ?? 0) > 0 && ` ${tr((counts.approve_amount ?? 0) > 0 ? 'waiting' : 'in review')}`}
             {(counts.waiting_amount ?? 0) > 0 && (counts.to_pay_amount ?? 0) > 0 && '  ·  '}
             {(counts.to_pay_amount ?? 0) > 0 && <Text style={{ color: t.text, fontWeight: '800' }}>{money(counts.to_pay_amount, channel.base_currency)}</Text>}
             {(counts.to_pay_amount ?? 0) > 0 && ` ${tr('to pay')}`}
@@ -238,7 +250,17 @@ export default function ChannelThreads() {
                   <View style={{ flex: 1, height: 1, backgroundColor: t.border }} />
                 </View>
               )}
-              <FeedMessage item={item} grouped={grouped} onDecide={approvable(item) ? setDeciding : undefined} onApprove={approvable(item) ? approveOne : undefined} />
+              {item.folded ? (
+                <Press accessibilityRole="button" accessibilityLabel={`${item.folded} drafts need details. Show them`} onPress={() => setFilter('mine')}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10, minHeight: 48 }}>
+                  <View style={{ width: 36 }} />
+                  <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: t.surface }}>
+                    <Ionicons name="layers-outline" size={18} color={t.muted} />
+                  </View>
+                  <Text style={{ flex: 1, color: t.text, fontSize: 15, fontWeight: '600' }}>{item.folded} {tr('drafts need details')}</Text>
+                  <Text style={{ color: t.primary, fontSize: 13, fontWeight: '600' }}>{tr('Show')} ›</Text>
+                </Press>
+              ) : <FeedMessage item={item} grouped={grouped} onDecide={approvable(item) ? setDeciding : undefined} onApprove={approvable(item) ? approveOne : undefined} />}
             </View>
           );
         }}

@@ -917,11 +917,12 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
         SUM(CASE WHEN t.status IN ('paid','closed','rejected') THEN 1 ELSE 0 END) AS done,
         -- money, in the channel's base currency: what waits for a decision, and what is approved but not yet paid
         SUM(CASE WHEN t.kind = 'expense' AND t.status IN ('submitted','under_review') THEN t.amount * COALESCE(NULLIF(t.fx_rate, 0), 1) ELSE 0 END) AS waiting_amount,
+        SUM(CASE WHEN ? = 1 AND t.created_by <> ? AND t.kind = 'expense' AND t.status IN ('submitted','under_review') THEN t.amount * COALESCE(NULLIF(t.fx_rate, 0), 1) ELSE 0 END) AS approve_amount,
         SUM(CASE WHEN t.kind = 'expense' AND t.status IN ('approved','unpaid')
           THEN (t.amount - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.thread_id = t.id), 0)) * COALESCE(NULLIF(t.fx_rate, 0), 1) ELSE 0 END) AS to_pay_amount
-      FROM threads t WHERE t.channel_id = ? AND ${visibleSql()}`, [appr, req.uid, req.uid, appr, req.uid, req.uid, req.params.id, req.uid]);
+      FROM threads t WHERE t.channel_id = ? AND ${visibleSql()}`, [appr, req.uid, req.uid, appr, req.uid, req.uid, appr, req.uid, req.params.id, req.uid]);
     const out = Object.fromEntries(Object.entries(r ?? {}).map(([k, v]) => [k, Number(v) || 0]));
-    return { ...out, approve: out.to_review, waiting_amount: Math.round(out.waiting_amount * 100) / 100, to_pay_amount: Math.round(out.to_pay_amount * 100) / 100 };
+    return { ...out, approve: out.to_review, waiting_amount: Math.round(out.waiting_amount * 100) / 100, approve_amount: Math.round(out.approve_amount * 100) / 100, to_pay_amount: Math.round(out.to_pay_amount * 100) / 100 };
   } },
   { m: 'POST', p: '/channels/:id/threads', h: async req => ({ id: await createThread(pool, req.uid, req.params.id as string, req.body) }) },
   { m: 'GET', p: '/threads/:id', h: async req => {

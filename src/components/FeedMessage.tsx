@@ -70,15 +70,7 @@ export function FeedMessage({ item, grouped, onDecide, onApprove }: { item: Thre
             <View style={{ alignItems: 'flex-end', gap: 4 }}>
               {filled ? <Text style={{ color: t.text, fontSize: 18, fontWeight: '800', letterSpacing: -0.3, fontVariant: ['tabular-nums'] }}>{money(item.amount, item.currency)}</Text>
                 : <Text style={{ color: t.primary, fontSize: 13, fontWeight: '600' }}>{tr('Add amount')}</Text>}
-              {onApprove ? (
-                // the decision itself, on the row: one tap; long press offers Ask and Reject too
-                <Press accessibilityRole="button" accessibilityLabel={`Approve ${title}`} onPress={() => onApprove(item)} hitSlop={6}
-                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 32, paddingHorizontal: 12, borderRadius: 999,
-                    backgroundColor: pressed ? t.primaryDark : t.primary })}>
-                  <Ionicons name="checkmark" size={14} color={t.primaryText} />
-                  <Text style={{ color: t.primaryText, fontSize: 12, fontWeight: '700' }}>{tr('Approve')}</Text>
-                </Press>
-              ) : <StatusPill status={item.status} small advance={advance} />}
+              {(filled || item.status !== 'draft') && <StatusPill status={item.status} small advance={advance} />}
               {item.possible_duplicate && (
                 <View accessibilityLabel="Possible duplicate: another expense here has the same amount, vendor and date"
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: t.warnSoft }}>
@@ -100,6 +92,23 @@ export function FeedMessage({ item, grouped, onDecide, onApprove }: { item: Thre
                     {Math.round(pct * 100)}% {tr('accounted for')}{item.holder?.full_name ? ` · ${item.holder.full_name}` : ''}
                   </Text>
                 </View>
+              )}
+            </View>
+          )}
+          {onApprove && (
+            // the decision on its own line: away from the row's tap target, 44px tall; ⋯ opens Ask and Reject
+            <View style={{ flexDirection: 'row', gap: 8, paddingLeft: 52, paddingTop: 8 }}>
+              <Press accessibilityRole="button" accessibilityLabel={`Approve ${title}`} onPress={() => onApprove(item)}
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 16, borderRadius: 999,
+                  backgroundColor: pressed ? t.primaryDark : t.primary })}>
+                <Ionicons name="checkmark" size={16} color={t.primaryText} />
+                <Text style={{ color: t.primaryText, fontSize: 14, fontWeight: '700' }}>{tr('Approve')}</Text>
+              </Press>
+              {onDecide && (
+                <Press accessibilityRole="button" accessibilityLabel={`More choices for ${title}: ask or reject`} onPress={() => onDecide(item)}
+                  style={({ pressed }) => ({ minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 999, backgroundColor: pressed ? t.surface : 'transparent' })}>
+                  <Ionicons name="ellipsis-horizontal" size={18} color={t.muted} />
+                </Press>
               )}
             </View>
           )}

@@ -386,7 +386,7 @@ test('mentions notify, reactions toggle, search views, duplicates, export link',
   const { url } = await ok(tok.acct, 'POST', '/export-link', { kind: 'csv', workspace: ws });
   const csv = await (await fetch(url)).text();
   assert.match(csv, /Date,Type,Channel/);
-  assert.equal((await fetch(url.replace(/sig=./, 'sig=X'))).status, 403);
+  assert.equal((await fetch(url.replace(/sig=(.)/, (_, c) => 'sig=' + (c === 'X' ? 'Y' : 'X')))).status, 403); // always a changed signature
   for (const kind of ['xlsx', 'pdf', 'receipts']) {
     const r = await fetch((await ok(tok.acct, 'POST', '/export-link', { kind, workspace: ws })).url);
     assert.equal(r.status, 200, kind); assert.ok((await r.arrayBuffer()).byteLength > 100, kind);
