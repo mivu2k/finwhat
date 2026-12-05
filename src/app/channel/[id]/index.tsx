@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Keyboard, KeyboardAvoidingView, Platform, Text, TextInput, View } from 'react-native';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
@@ -12,6 +12,7 @@ import { Press, BottomSheet, Button, Field, LoadFailed, Skeleton, Alert, Chips, 
 import { FeedMessage } from '../../../components/FeedMessage';
 import { parseQuickList, quickMeta } from '../../../lib/quickList';
 import { Ionicons } from '@expo/vector-icons';
+import { useVoiceNote } from '../../../lib/useVoiceNote';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -67,6 +68,9 @@ export default function ChannelThreads() {
   };
   const [sending, setSending] = useState<string | null>(null); // what quick entry is posting right now
   const catsRef = useRef<{ id: string; name: string }[] | null>(null); // workspace categories, fetched on the first quick send
+  const voice = useVoiceNote(id, tr);
+  const [kb, setKb] = useState(false); // no safe-area gap under the chat box while the keyboard is up
+  useEffect(() => { const a = Keyboard.addListener('keyboardDidShow', () => setKb(true)), b = Keyboard.addListener('keyboardDidHide', () => setKb(false)); return () => { a.remove(); b.remove(); }; }, []);
   const undoRef = useRef<(() => void) | null>(null); // set during the 5-second hold before a quick line is sent
   const [exampleAt, setExampleAt] = useState(0); // which example the chat box shows; it changes every 6 seconds
   const [typing, setTyping] = useState(false);
@@ -284,17 +288,30 @@ export default function ChannelThreads() {
       )}
       {canCreate ? (
         // a chat box: type "lunch 400" (or "lunch 400, taxi 600") and send; camera, mic and the full form sit beside it
-        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10, padding: 10, paddingBottom: 12 + insets.bottom, backgroundColor: t.card }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, paddingBottom: 10 + (kb ? 0 : insets.bottom), backgroundColor: t.card }}>
+          {voice.recording || voice.busy ? <>
+            {/* recording, WhatsApp style: discard on the left, the words as they are heard in the middle, send on the right */}
+            <IconButton name="trash-outline" label={tr('Discard voice note')} color={t.danger} onPress={voice.cancel} />
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, ...inset(t, 3), borderRadius: 22, paddingHorizontal: 14, minHeight: 44, paddingVertical: 8 }}>
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.danger }} />
+              <Text style={{ color: t.danger, fontVariant: ['tabular-nums'], fontWeight: '700' }}>{Math.floor(voice.secs / 60)}:{String(voice.secs % 60).padStart(2, '0')}</Text>
+              <Text accessibilityLiveRegion="polite" style={{ flex: 1, color: voice.heard.final || voice.heard.partial ? t.text : t.muted, fontSize: 15 }} numberOfLines={2}>
+                {voice.heard.final || voice.heard.partial ? <>{voice.heard.final} <Text style={{ color: t.muted }}>{voice.heard.partial}</Text></> : tr(voice.onDevice ? 'Say it, like "lunch 400"' : 'Recording…')}
+              </Text>
+            </View>
+            <IconButton name="send" label={tr('Send voice note')} color={t.primaryText} bg={t.primary}
+              onPress={async () => { if (!voice.busy && await voice.send()) { fetchPage(0); loadCounts(); } }} />
+          </> : <>
           <Press accessibilityRole="button" accessibilityLabel="Open a form: full expense, several at once, or an advance" onPress={() => setFormMenu(true)}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, height: 44, paddingHorizontal: 12, borderRadius: 22,
               ...(pressed ? inset(t, 3) : raised(t, 3)) })}>
             <Ionicons name="document-text-outline" size={17} color={t.primary} />
             <Text style={{ color: t.text, fontWeight: '700', fontSize: 13 }}>{tr('Form')}</Text>
           </Press>
-          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', ...inset(t, 3), borderRadius: 22, paddingLeft: 14, paddingRight: 4, minHeight: 44, marginRight: 4 }}>
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', ...inset(t, 3), borderRadius: 22, paddingLeft: 14, paddingRight: 4, minHeight: 44, marginRight: 4 }}>
             <TextInput value={quick} onChangeText={x => { setQuick(x); setHint(null); }} placeholder={tr(EXAMPLES[exampleAt % EXAMPLES.length])} placeholderTextColor={t.faint} multiline onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}
-              accessibilityLabel={tr('Type an expense, like lunch 400')} onSubmitEditing={quickSend} blurOnSubmit numberOfLines={1}
-              style={[{ flex: 1, color: t.text, fontSize: 16, paddingVertical: 11, maxHeight: 120,
+              accessibilityLabel={tr('Type an expense, like lunch 400')}
+              style={[{ flex: 1, color: t.text, fontSize: 16, lineHeight: 22, paddingVertical: 10, maxHeight: 120, textAlignVertical: 'center', includeFontPadding: false,
                 // Urdu reads right to left: once the line holds Arabic script, it lines up on the right
                 textAlign: /[\u0600-\u06FF]/.test(quick) ? 'right' : 'left', writingDirection: /[\u0600-\u06FF]/.test(quick) ? 'rtl' : 'ltr' },
                 Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null]} />
@@ -302,7 +319,8 @@ export default function ChannelThreads() {
           </View>
           {quick.trim()
             ? <IconButton name="send" label="Send expense" color={t.primaryText} bg={t.primary} onPress={quickSend} />
-            : <IconButton name="mic" label="Voice note" color={t.primaryText} bg={t.primary} onPress={() => router.push(`/channel/${id}/voice`)} />}
+            : <IconButton name="mic" label={tr('Voice note')} color={t.primaryText} bg={t.primary} onPress={voice.start} />}
+          </>}
         </View>
       ) : (
         <View style={{ padding: 14, paddingBottom: 14 + insets.bottom, backgroundColor: t.card, borderTopWidth: 1, borderColor: t.border }}>
