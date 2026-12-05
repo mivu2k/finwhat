@@ -68,7 +68,7 @@ export function FeedMessage({ item, grouped, onDecide, onApprove }: { item: Thre
                 : !filled ? <Text style={{ color: t.muted, fontSize: 13 }} numberOfLines={1}>{tr('Needs details · tap to fill in')}</Text> : null}
             </View>
             <View style={{ alignItems: 'flex-end', gap: 4 }}>
-              {filled ? <Text style={{ color: t.text, fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{money(item.amount, item.currency)}</Text>
+              {filled ? <Text style={{ color: t.text, fontSize: 18, fontWeight: '800', letterSpacing: -0.3, fontVariant: ['tabular-nums'] }}>{money(item.amount, item.currency)}</Text>
                 : <Text style={{ color: t.primary, fontSize: 13, fontWeight: '600' }}>{tr('Add amount')}</Text>}
               {onApprove ? (
                 // the decision itself, on the row: one tap; long press offers Ask and Reject too

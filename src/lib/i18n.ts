@@ -6,6 +6,7 @@ export type Lang = 'en' | 'ur';
 
 const ur: Record<string, string> = {
   // channel screen
+  'waiting': 'منتظر', 'to pay': 'ادا کرنا ہے',
   'Needs you': 'آپ کے لیے', 'To approve': 'منظوری کے لیے', 'Your drafts': 'آپ کے مسودے', 'Waiting': 'منتظر', 'To pay': 'ادائیگی باقی', 'Done': 'مکمل',
   'lunch 400, taxi 600': 'کھانا 400، ٹیکسی 600', 'Type an expense, like lunch 400': 'خرچ لکھیں، جیسے کھانا 400',
   'Needs details · tap to fill in': 'تفصیل باقی · بھرنے کے لیے ٹیپ کریں', 'Add amount': 'رقم ڈالیں',

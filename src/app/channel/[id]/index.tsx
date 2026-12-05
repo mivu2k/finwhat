@@ -149,6 +149,15 @@ export default function ChannelThreads() {
         </View>) }} />
       <View style={{ paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderColor: t.border, backgroundColor: t.card }}>
         <Chips scroll fade={t.card} options={chipOptions} value={filter} onChange={setFilter} />
+        {channel && ((counts.waiting_amount ?? 0) > 0 || (counts.to_pay_amount ?? 0) > 0) && (
+          <Text accessibilityRole="summary" style={{ paddingTop: 10, fontSize: 14, color: t.muted, fontVariant: ['tabular-nums'] }}>
+            {(counts.waiting_amount ?? 0) > 0 && <Text style={{ color: t.text, fontWeight: '800' }}>{money(counts.waiting_amount, channel.base_currency)}</Text>}
+            {(counts.waiting_amount ?? 0) > 0 && ` ${tr('waiting')}`}
+            {(counts.waiting_amount ?? 0) > 0 && (counts.to_pay_amount ?? 0) > 0 && '  ·  '}
+            {(counts.to_pay_amount ?? 0) > 0 && <Text style={{ color: t.text, fontWeight: '800' }}>{money(counts.to_pay_amount, channel.base_currency)}</Text>}
+            {(counts.to_pay_amount ?? 0) > 0 && ` ${tr('to pay')}`}
+          </Text>
+        )}
         {filter === 'unpaid' && isApprover(role) && (counts.to_pay_amount ?? 0) > 0 && (
           <Button small icon="cash-outline" title={`Pay out · ${money(counts.to_pay_amount, channel?.base_currency ?? '')}`} style={{ marginTop: 10, alignSelf: 'flex-start' }}
             onPress={() => router.push(`/channel/${id}/payouts`)} />

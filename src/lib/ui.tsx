@@ -300,9 +300,9 @@ export function StatusPill({ status, small, advance }: { status: Status; small?:
   return (
     <View accessibilityLabel={`Status ${text}`}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: base + (dk ? '33' : '1F'), borderRadius: radius.pill,
-        paddingHorizontal: small ? 8 : 10, paddingVertical: small ? 2 : 4, alignSelf: 'flex-start' }}>
+        paddingHorizontal: small ? 8 : 10, paddingVertical: small ? 3 : 4, minHeight: 20, alignSelf: 'flex-start' }}>
       <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c }} />
-      <Text style={{ color: c, fontSize: small ? 11 : 12, fontWeight: '700' }}>{text}</Text>
+      <Text style={{ color: c, fontSize: 12, fontWeight: '700' }}>{text}</Text>
     </View>
   );
 }
