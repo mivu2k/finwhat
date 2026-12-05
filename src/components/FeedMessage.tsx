@@ -19,7 +19,7 @@ const shortDay = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleD
  * The status colour is on the left edge so a scrolling eye can sort the stream by it.
  */
 /** onDecide: set when the viewer can decide this expense; a long press then offers Approve / Ask / Reject in place. */
-export function FeedMessage({ item, grouped, onDecide }: { item: Thread; grouped?: boolean; onDecide?: (t: Thread) => void }) {
+export function FeedMessage({ item, grouped, onDecide, onApprove }: { item: Thread; grouped?: boolean; onDecide?: (t: Thread) => void; onApprove?: (t: Thread) => void }) {
   const t = useTheme(), tr = useT();
   const [broken, setBroken] = useState(false); // a receipt link that fails to load falls back to the icon
   const open = () => router.push(`/thread/${item.id}`);
@@ -70,7 +70,15 @@ export function FeedMessage({ item, grouped, onDecide }: { item: Thread; grouped
             <View style={{ alignItems: 'flex-end', gap: 4 }}>
               {filled ? <Text style={{ color: t.text, fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{money(item.amount, item.currency)}</Text>
                 : <Text style={{ color: t.primary, fontSize: 13, fontWeight: '600' }}>{tr('Add amount')}</Text>}
-              <StatusPill status={item.status} small advance={advance} />
+              {onApprove ? (
+                // the decision itself, on the row: one tap; long press offers Ask and Reject too
+                <Press accessibilityRole="button" accessibilityLabel={`Approve ${title}`} onPress={() => onApprove(item)} hitSlop={6}
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 32, paddingHorizontal: 12, borderRadius: 999,
+                    backgroundColor: pressed ? t.primaryDark : t.primary })}>
+                  <Ionicons name="checkmark" size={14} color={t.primaryText} />
+                  <Text style={{ color: t.primaryText, fontSize: 12, fontWeight: '700' }}>{tr('Approve')}</Text>
+                </Press>
+              ) : <StatusPill status={item.status} small advance={advance} />}
               {item.possible_duplicate && (
                 <View accessibilityLabel="Possible duplicate: another expense here has the same amount, vendor and date"
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: t.warnSoft }}>

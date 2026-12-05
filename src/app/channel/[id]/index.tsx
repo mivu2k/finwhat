@@ -8,7 +8,7 @@ import { useChannel } from '../../../lib/useChannel';
 import { useUserId } from '../../../lib/auth';
 import { useT } from '../../../lib/i18n';
 import { isApprover, type Status } from '../../../lib/workflow';
-import { Press, Button, Field, LoadFailed, Skeleton, Alert, Chips, Empty, IconButton, Screen, Sheet, confirmAsync, inset, okToSubmit, raised, useTheme } from '../../../lib/ui';
+import { Press, Button, Field, LoadFailed, Skeleton, Alert, Chips, Empty, IconButton, Screen, Sheet, confirmAsync, inset, money, okToSubmit, raised, useTheme } from '../../../lib/ui';
 import { FeedMessage } from '../../../components/FeedMessage';
 import { parseQuickList, quickMeta } from '../../../lib/quickList';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,10 +21,12 @@ function dayLabel(s: string) {
   const diff = Math.round((new Date(today.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 864e5);
   return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 }
-// four plain questions: what needs me, what waits for a decision, what still has to be paid, what is finished
-const FILTERS: { id: 'you' | 'pending' | 'unpaid' | 'done'; name: string; statuses: Status[] }[] = [
-  { id: 'you', name: 'Needs you', statuses: [] }, // decided per person (server and needsMe below)
-  { id: 'pending', name: 'Waiting', statuses: ['submitted', 'under_review'] },
+// plain questions, never mixed: what I can approve, what of mine is unfinished, what waits, what to pay, what is done.
+// Approvers see To approve; members see Waiting instead (so each person gets four chips that fit a phone).
+const FILTERS: { id: 'approve' | 'mine' | 'pending' | 'unpaid' | 'done'; name: string; statuses: Status[]; who?: 'approver' | 'member' }[] = [
+  { id: 'approve', name: 'To approve', statuses: ['submitted', 'under_review'], who: 'approver' }, // others' only (server)
+  { id: 'mine', name: 'Your drafts', statuses: ['draft', 'needs_info'] }, // own only (server)
+  { id: 'pending', name: 'Waiting', statuses: ['submitted', 'under_review'], who: 'member' },
   { id: 'unpaid', name: 'To pay', statuses: ['approved', 'unpaid'] },
   { id: 'done', name: 'Done', statuses: ['paid', 'closed', 'rejected'] },
 ];
@@ -51,11 +53,16 @@ export default function ChannelThreads() {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['id'] | null>(null);
   const [busy, setBusy] = useState(false);
   const [deciding, setDeciding] = useState<Thread | null>(null); // long-pressed expense: decide it without leaving the chat
+  /** Approve from the feed: the row updates in place; a short toast confirms (no dialog). */
+  const approveOne = async (r: Thread) => {
+    try { await api('POST', `/threads/${r.id}/transition`, { to: 'approved' }); Alert.alert(`Approved: ${r.title ?? r.vendor ?? 'expense'}`); fetchPage(0); loadCounts(); }
+    catch (e) { Alert.alert(tr('Error'), errMsg(e)); }
+  };
   const [sending, setSending] = useState<string | null>(null); // what quick entry is posting right now
   const [hint, setHint] = useState<string | null>(null); // why the last quick line could not be sent
 
   const fetchPage = useCallback(async (from: number) => {
-    const f = FILTERS.find(x => x.id === filter), q = !f ? '' : f.id === 'you' ? '&filter=you' : `&status=${f.statuses.join(',')}`;
+    const f = FILTERS.find(x => x.id === filter), q = !f ? '' : f.id === 'approve' || f.id === 'mine' ? `&filter=${f.id}` : `&status=${f.statuses.join(',')}`;
     const page = await api<Thread[]>('GET', `/channels/${id}/threads?offset=${from}&limit=${PAGE}${q}`).then(p => { setFailed(null); return p; }).catch(e => { setFailed(errMsg(e)); return null; });
     if (!page) { setLoaded(true); return; } // keep what is on screen; the empty state says it couldn't load
     setRows(r => (from === 0 ? (JSON.stringify(r.slice(0, page.length)) === JSON.stringify(page) && r.length === page.length ? r : page) : [...r, ...page]));
@@ -121,28 +128,32 @@ export default function ChannelThreads() {
   }
 
   /** What is waiting on me: approvers review others' submissions; everyone fixes their own drafts, questions and rejections. */
-  const needsMe = (r: Thread) => (isApprover(role) && r.created_by !== uid && ['submitted', 'under_review'].includes(r.status))
-    || (r.created_by === uid && ['draft', 'needs_info'].includes(r.status));
-  const match = (f: (typeof FILTERS)[number], r: Thread) => (f.id === 'you' ? needsMe(r) : f.statuses.includes(r.status));
+  const match = (f: (typeof FILTERS)[number], r: Thread) => f.statuses.includes(r.status)
+    && (f.id === 'approve' ? r.created_by !== uid : f.id === 'mine' ? r.created_by === uid : true);
   // the server already filtered; this keeps a just-changed row from showing under a filter it no longer matches
   const shown = filter ? rows.filter(r => match(FILTERS.find(f => f.id === filter)!, r)) : rows;
   /** What this approver can approve: other people's submitted expenses (never their own drafts). */
   const approvable = (r: Thread) => isApprover(role) && r.created_by !== uid && ['submitted', 'under_review'].includes(r.status);
   // counts come from the server (every visible expense); the loaded page only decides what is shown
   // "Needs you" leads and, when something waits, wears the warning tint: it replaces the old banner that did the same job
-  const chipOptions = FILTERS.map(f => { const n = counts[f.id] ?? 0; return { id: f.id, name: n ? `${tr(f.name)} · ${n}` : tr(f.name), tone: f.id === 'you' && n ? 'warn' as const : undefined }; });
+  const chipOptions = FILTERS.filter(f => !f.who || (f.who === 'approver') === isApprover(role)).map(f => {
+    const n = counts[f.id] ?? 0;
+    return { id: f.id, name: n ? `${tr(f.name)} · ${n}` : tr(f.name), tone: f.id === 'approve' && n ? 'warn' as const : undefined };
+  });
   const canCreate = role && role !== 'viewer';
   return (
     <Screen>
       <Stack.Screen options={{ title: channel ? `# ${channel.name}` : '', headerRight: () => (
         <View style={{ flexDirection: 'row' }}>
-          {isApprover(role) && <IconButton name="cash-outline" label="Pay out" onPress={() => router.push(`/channel/${id}/payouts`)} />}
-          <IconButton name="bar-chart-outline" label="Channel reports" onPress={() => router.push(`/channel/${id}/reports`)} />
           <IconButton name="ellipsis-vertical" label="More" onPress={() => setMenu(true)} />
         </View>) }} />
       <View style={{ paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderColor: t.border, backgroundColor: t.card }}>
         <Chips scroll fade={t.card} options={chipOptions} value={filter} onChange={setFilter} />
-        {filter === 'you' && shown.some(approvable) && (() => {
+        {filter === 'unpaid' && isApprover(role) && (counts.to_pay_amount ?? 0) > 0 && (
+          <Button small icon="cash-outline" title={`Pay out · ${money(counts.to_pay_amount, channel?.base_currency ?? '')}`} style={{ marginTop: 10, alignSelf: 'flex-start' }}
+            onPress={() => router.push(`/channel/${id}/payouts`)} />
+        )}
+        {filter === 'approve' && shown.some(approvable) && (() => {
           // approve everything of other people's that waits on you here; each expense keeps its own rules (limits, owner sign-off)
           const ids = shown.filter(approvable).map(r => r.id);
           return <Button small icon="checkmark-done" title={`Approve ${ids.length}`} busy={busy} style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={async () => {
@@ -210,11 +221,11 @@ export default function ChannelThreads() {
                   <View style={{ flex: 1, height: 1, backgroundColor: t.border }} />
                 </View>
               )}
-              <FeedMessage item={item} grouped={grouped} onDecide={approvable(item) ? setDeciding : undefined} />
+              <FeedMessage item={item} grouped={grouped} onDecide={approvable(item) ? setDeciding : undefined} onApprove={approvable(item) ? approveOne : undefined} />
             </View>
           );
         }}
-        ListEmptyComponent={!loaded ? <Skeleton rows={3} height={120} /> : <View style={{ transform: [{ scaleY: -1 }] }}>{failed ? <LoadFailed error={failed} onRetry={() => fetchPage(0)} /> : filter ? <Empty icon="checkmark-done-outline" title={tr(filter === 'you' ? 'Nothing is waiting on you' : 'Nothing here')} hint={tr('Clear the filter to see everything.')} />
+        ListEmptyComponent={!loaded ? <Skeleton rows={3} height={120} /> : <View style={{ transform: [{ scaleY: -1 }] }}>{failed ? <LoadFailed error={failed} onRetry={() => fetchPage(0)} /> : filter ? <Empty icon="checkmark-done-outline" title={tr(filter === 'approve' ? 'Nothing is waiting on you' : 'Nothing here')} hint={tr('Clear the filter to see everything.')} />
           : <Empty icon="receipt-outline" title={tr('No expenses yet.')} hint="Post the first one below: fill a form, record a voice note or snap a receipt." />}</View>}
       />
       {canCreate && (sending || hint) && (
@@ -254,9 +265,7 @@ export default function ChannelThreads() {
       </KeyboardAvoidingView>
       <Sheet visible={!!deciding} onClose={() => setDeciding(null)} title={deciding ? `${deciding.title ?? deciding.vendor ?? 'Expense'} · ${deciding.currency} ${deciding.amount ?? ''}` : ''} options={deciding ? [
         { icon: 'checkmark-circle-outline', label: 'Approve', hint: 'Its own rules still apply (limits, owner sign-off)', onPress: async () => {
-          const d = deciding; setDeciding(null);
-          try { await api('POST', `/threads/${d.id}/transition`, { to: 'approved' }); Alert.alert('Approved'); fetchPage(0); loadCounts(); }
-          catch (e) { Alert.alert(tr('Error'), errMsg(e)); }
+          const d = deciding; setDeciding(null); approveOne(d);
         } },
         // asking and rejecting need a written reason, which the expense's own screen collects
         { icon: 'help-circle-outline', label: 'Ask a question', hint: 'Opens the expense to write it', onPress: () => { const d = deciding; setDeciding(null); router.push(`/thread/${d.id}`); } },
@@ -268,6 +277,7 @@ export default function ChannelThreads() {
         { icon: 'wallet-outline', label: tr('Advance'), hint: tr('Money given before it is spent'), onPress: () => router.push(`/channel/${id}/new?kind=advance`) },
       ]} />
       <Sheet visible={menu} onClose={() => setMenu(false)} title={channel ? `# ${channel.name}` : ''} options={[
+        { icon: 'bar-chart-outline', label: 'Reports', hint: 'PDF and Excel for this channel', onPress: () => router.push(`/channel/${id}/reports`) },
         { icon: 'people-outline', label: tr('Members'), hint: 'Invites, limits, delegation', onPress: () => router.push(`/channel/${id}/members`) },
         { icon: 'repeat-outline', label: 'Recurring expenses', onPress: () => router.push(`/channel/${id}/recurring`) },
         ...(isApprover(role) ? [{ icon: 'shield-checkmark-outline' as const, label: tr('Audit log'), onPress: () => router.push(`/channel/${id}/audit`) }] : []),

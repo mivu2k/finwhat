@@ -762,4 +762,8 @@ test('channel feed: server-side filters and the possible-duplicate flag', async 
   assert.deepEqual((await ok(tok.head, 'GET', `/channels/${c}/threads?filter=you`)).map((t: any) => t.title), ['Fuel']);
   assert.deepEqual((await ok(tok.mem, 'GET', `/channels/${c}/threads?filter=you`)).map((t: any) => t.title).sort(), ['Draft only', 'Fuel again']);
   assert.deepEqual((await ok(tok.head, 'GET', `/channels/${c}/threads?status=submitted`)).map((t: any) => t.title), ['Fuel']);
+  assert.deepEqual((await ok(tok.head, 'GET', `/channels/${c}/threads?filter=approve`)).map((t: any) => t.title), ['Fuel']);
+  assert.deepEqual((await ok(tok.mem, 'GET', `/channels/${c}/threads?filter=mine`)).map((t: any) => t.title).sort(), ['Draft only', 'Fuel again']);
+  const n = await ok(tok.head, 'GET', `/channels/${c}/counts`);
+  assert.deepEqual([n.approve, n.mine, n.waiting_amount, n.to_pay_amount], [1, 0, 900, 0]);
 });
