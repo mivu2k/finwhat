@@ -895,7 +895,8 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
           AND NOT EXISTS (SELECT 1 FROM transcripts tr WHERE tr.thread_id = x.id) LIMIT 1) AS transcribe_failed,
         (SELECT JSON_OBJECT('body', m.body, 'author', u.full_name, 'at', m.created_at) FROM thread_messages m JOIN users u ON u.id = m.author_id
           WHERE m.thread_id = x.id AND m.type = 'text' ORDER BY m.created_at DESC LIMIT 1) AS last_reply
-      FROM (${THREAD_SELECT} WHERE t.channel_id = ? AND ${visibleSql()}${filter} ORDER BY t.created_at DESC LIMIT ? OFFSET ?) x`,
+      FROM (${THREAD_SELECT} WHERE t.channel_id = ? AND ${visibleSql()}${filter}
+        ORDER BY ${req.query.sort === 'amount' ? 't.amount DESC, ' : ''}t.created_at DESC LIMIT ? OFFSET ?) x`,
       [req.uid, req.params.id, req.uid, ...fparams, limit, offset]);
     return list.map(({ preview_att: p, dup, transcribe_failed: tf, ...t }) => ({ ...t, possible_duplicate: !!dup, transcribe_failed: !!tf,
       preview: p ? { type: p.type, mime: p.mime, url: signedFileUrl(base(req), p.id) } : null,

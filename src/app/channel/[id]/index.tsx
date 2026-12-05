@@ -54,6 +54,7 @@ export default function ChannelThreads() {
   const [failed, setFailed] = useState<string | null>(null);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['id'] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [byAmount, setByAmount] = useState(false); // largest first (nearest the chat box), instead of newest
   const [deciding, setDeciding] = useState<Thread | null>(null); // long-pressed expense: decide it without leaving the chat
   /** Approve from the feed: the row updates in place; a short toast confirms (no dialog). */
   const approveOne = async (r: Thread) => {
@@ -68,12 +69,12 @@ export default function ChannelThreads() {
 
   const fetchPage = useCallback(async (from: number) => {
     const f = FILTERS.find(x => x.id === filter), q = !f ? '' : f.id === 'approve' || f.id === 'mine' ? `&filter=${f.id}` : `&status=${f.statuses.join(',')}`;
-    const page = await api<Thread[]>('GET', `/channels/${id}/threads?offset=${from}&limit=${PAGE}${q}`).then(p => { setFailed(null); return p; }).catch(e => { setFailed(errMsg(e)); return null; });
+    const page = await api<Thread[]>('GET', `/channels/${id}/threads?offset=${from}&limit=${PAGE}${q}${byAmount ? '&sort=amount' : ''}`).then(p => { setFailed(null); return p; }).catch(e => { setFailed(errMsg(e)); return null; });
     if (!page) { setLoaded(true); return; } // keep what is on screen; the empty state says it couldn't load
     setRows(r => (from === 0 ? (JSON.stringify(r.slice(0, page.length)) === JSON.stringify(page) && r.length === page.length ? r : page) : [...r, ...page]));
     setLoaded(true);
     setDone(page.length < PAGE);
-  }, [id, filter]);
+  }, [id, filter, byAmount]);
   // ponytail: list refreshes on focus; add polling/WebSocket push if live channel updates matter.
   const [counts, setCounts] = useState<Record<string, number>>({});
   const loadCounts = useCallback(() => { api<Record<string, number>>('GET', `/channels/${id}/counts`).then(setCounts).catch(() => {}); }, [id]);
@@ -224,8 +225,9 @@ export default function ChannelThreads() {
         renderItem={({ item, index }) => {
           const older = shown[index + 1]; // inverted: next item is the older one
           const day = (s: string) => new Date(s.replace(' ', 'T') + 'Z').toDateString();
-          const newDay = !older || day(older.created_at) !== day(item.created_at);
-          const grouped = !newDay && older.created_by === item.created_by
+          // sorted by amount, dates are mixed: no day separators and no grouping by author
+          const newDay = !byAmount && (!older || day(older.created_at) !== day(item.created_at));
+          const grouped = !byAmount && !newDay && older.created_by === item.created_by
             && Math.abs(new Date(item.created_at.replace(' ', 'T') + 'Z').getTime() - new Date(older.created_at.replace(' ', 'T') + 'Z').getTime()) < 10 * 60e3;
           return (
             <View>
@@ -300,6 +302,8 @@ export default function ChannelThreads() {
         { icon: 'wallet-outline', label: tr('Advance'), hint: tr('Money given before it is spent'), onPress: () => router.push(`/channel/${id}/new?kind=advance`) },
       ]} />
       <Sheet visible={menu} onClose={() => setMenu(false)} title={channel ? `# ${channel.name}` : ''} options={[
+        { icon: byAmount ? 'time-outline' : 'swap-vertical-outline', label: byAmount ? 'Sort by time' : 'Sort by amount',
+          hint: byAmount ? 'Newest next to the chat box' : 'Largest next to the chat box', onPress: () => setByAmount(v => !v) },
         { icon: 'bar-chart-outline', label: 'Reports', hint: 'PDF and Excel for this channel', onPress: () => router.push(`/channel/${id}/reports`) },
         { icon: 'people-outline', label: tr('Members'), hint: 'Invites, limits, delegation', onPress: () => router.push(`/channel/${id}/members`) },
         { icon: 'repeat-outline', label: 'Recurring expenses', onPress: () => router.push(`/channel/${id}/recurring`) },
