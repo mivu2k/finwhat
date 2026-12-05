@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
@@ -23,6 +23,8 @@ function dayLabel(s: string) {
 }
 // plain questions, never mixed: what I can approve, what of mine is unfinished, what waits, what to pay, what is done.
 // Approvers see To approve; members see Waiting instead (so each person gets four chips that fit a phone).
+// what the chat box understands, shown one example at a time as its placeholder
+const EXAMPLES = ['lunch 400, taxi 600', 'fuel 2k yesterday cash', 'hotel 6500 card', 'tea 120 kal jazzcash'];
 const FILTERS: { id: 'approve' | 'mine' | 'pending' | 'unpaid' | 'done'; name: string; statuses: Status[]; who?: 'approver' | 'member' }[] = [
   { id: 'approve', name: 'To approve', statuses: ['submitted', 'under_review'], who: 'approver' }, // others' only (server)
   { id: 'mine', name: 'Your drafts', statuses: ['draft', 'needs_info'] }, // own only (server)
@@ -60,6 +62,8 @@ export default function ChannelThreads() {
   };
   const [sending, setSending] = useState<string | null>(null); // what quick entry is posting right now
   const undoRef = useRef<(() => void) | null>(null); // set during the 3-second hold before a quick line is sent
+  const [exampleAt, setExampleAt] = useState(0); // which example the chat box shows; it changes every 6 seconds
+  useEffect(() => { const h = setInterval(() => setExampleAt(n => n + 1), 6000); return () => clearInterval(h); }, []);
   const [hint, setHint] = useState<string | null>(null); // why the last quick line could not be sent
 
   const fetchPage = useCallback(async (from: number) => {
@@ -191,11 +195,11 @@ export default function ChannelThreads() {
           }} />;
         })()}
         {channel?.my_scope && channel.my_scope !== 'all' && (
-          <Text style={{ color: t.muted, fontSize: 12, paddingTop: 8 }}>{channel.my_scope === 'own' ? 'You see only your own records here.' : 'You see your own records and those of the people assigned to you.'}</Text>
+          <Text style={{ color: t.muted, fontSize: 12, paddingTop: 8 }}>{tr(channel.my_scope === 'own' ? 'You see only your own records here.' : 'You see your own records and those of the people assigned to you.')}</Text>
         )}
         {!!channel?.subchannels?.length && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 4, paddingTop: 6, alignItems: 'center' }}>
-            <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600', marginRight: 4 }}>Sub-channels</Text>
+            <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600', marginRight: 4 }}>{tr('Sub-channels')}</Text>
             {channel.subchannels.map(c => (
               <Press key={c.id} accessibilityRole="link" accessibilityLabel={`Open sub-channel ${c.name}`} onPress={() => router.push(`/channel/${c.id}`)}
                 style={{ minHeight: 44, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -265,7 +269,7 @@ export default function ChannelThreads() {
             <Text style={{ color: t.text, fontWeight: '700', fontSize: 13 }}>Form</Text>
           </Press>
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', ...inset(t, 3), borderRadius: 22, paddingLeft: 14, paddingRight: 4, minHeight: 44, marginRight: 4 }}>
-            <TextInput value={quick} onChangeText={x => { setQuick(x); setHint(null); }} placeholder={tr('lunch 400, taxi 600')} placeholderTextColor={t.faint} multiline
+            <TextInput value={quick} onChangeText={x => { setQuick(x); setHint(null); }} placeholder={tr(EXAMPLES[exampleAt % EXAMPLES.length])} placeholderTextColor={t.faint} multiline
               accessibilityLabel={tr('Type an expense, like lunch 400')} onSubmitEditing={quickSend} blurOnSubmit numberOfLines={1}
               style={[{ flex: 1, color: t.text, fontSize: 16, paddingVertical: 11, maxHeight: 120,
                 // Urdu reads right to left: once the line holds Arabic script, it lines up on the right
@@ -284,7 +288,9 @@ export default function ChannelThreads() {
       )}
       </KeyboardAvoidingView>
       <Sheet visible={!!deciding} onClose={() => setDeciding(null)} title={deciding ? `${deciding.title ?? deciding.vendor ?? 'Expense'} · ${deciding.currency} ${deciding.amount ?? ''}` : ''} options={deciding ? [
-        { icon: 'checkmark-circle-outline', label: 'Approve', hint: 'Its own rules still apply (limits, owner sign-off)', onPress: async () => {
+        { icon: 'checkmark-circle-outline', label: tr('Approve'),
+          hint: channel?.owner_approval_limit != null && Number(deciding.amount) > Number(channel.owner_approval_limit)
+            ? `Over ${money(Number(channel.owner_approval_limit), channel.base_currency)}: the owner signs off next` : 'Approved as soon as you tap', onPress: async () => {
           const d = deciding; setDeciding(null); approveOne(d);
         } },
         // asking and rejecting need a written reason, which the expense's own screen collects

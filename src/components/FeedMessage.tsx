@@ -28,7 +28,7 @@ export function FeedMessage({ item, grouped, onDecide, onApprove }: { item: Thre
   const advance = item.kind === 'advance';
   const voice = item.preview?.type === 'voice' ? item.preview : null;
   const photo = item.preview?.type === 'image' ? item.preview : null;
-  const title = item.title || item.vendor || (item.transcript ? fromWords(item.transcript) : voice ? 'Voice note' : photo ? 'Receipt photo' : item.preview?.type === 'file' ? 'PDF receipt' : 'Untitled expense');
+  const title = item.title || item.vendor || (item.transcript ? fromWords(item.transcript) : `${tr(voice ? 'Voice note' : photo ? 'Receipt' : item.preview?.type === 'file' ? 'PDF receipt' : 'Expense')} · ${time(item.created_at)}`);
   const meta = [item.vendor && item.vendor !== title ? item.vendor : null, item.category?.name,
     item.expense_date ? shortDay(String(item.expense_date)) : null, item.line_items?.length ? `${item.line_items.length} items` : null].filter(Boolean).join(' · ');
   const kindIcon: IconName = advance ? 'wallet-outline' : voice ? 'mic-outline' : item.preview?.type === 'file' ? 'document-text-outline' : 'receipt-outline';
@@ -60,7 +60,7 @@ export function FeedMessage({ item, grouped, onDecide, onApprove }: { item: Thre
                 </View>}
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
               <Text style={{ color: t.text, fontWeight: '600', fontSize: 15 }} numberOfLines={1}>
-                {advance && <Text style={{ color: t.warn, fontWeight: '700' }}>Advance · </Text>}{title}
+                {advance && <Text style={{ color: t.warn, fontWeight: '700' }}>{tr('Advance')} · </Text>}{title}
               </Text>
               {meta ? <Text style={{ color: t.muted, fontSize: 13 }} numberOfLines={1}>{meta}</Text>
                 // an unfinished draft is quiet: the Draft label carries the state, this line says what to do
@@ -97,7 +97,7 @@ export function FeedMessage({ item, grouped, onDecide, onApprove }: { item: Thre
                     <View style={{ height: 6, width: `${pct * 100}%`, backgroundColor: t.primary }} />
                   </View>
                   <Text style={{ color: t.muted, fontSize: 12, fontVariant: ['tabular-nums'] }}>
-                    {Math.round(pct * 100)}% accounted{item.holder?.full_name ? ` · ${item.holder.full_name}` : ''}
+                    {Math.round(pct * 100)}% {tr('accounted for')}{item.holder?.full_name ? ` · ${item.holder.full_name}` : ''}
                   </Text>
                 </View>
               )}
@@ -107,7 +107,7 @@ export function FeedMessage({ item, grouped, onDecide, onApprove }: { item: Thre
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 52, paddingTop: 4 }}>
               <Ionicons name="chatbubble-outline" size={13} color={t.primary} />
               <Text style={{ flex: 1, fontSize: 13, color: t.muted }} numberOfLines={1}>
-                <Text style={{ color: t.primary, fontWeight: '700' }}>{replies} {replies === 1 ? 'reply' : 'replies'}</Text>
+                <Text style={{ color: t.primary, fontWeight: '700' }}>{replies} {tr(replies === 1 ? 'reply' : 'replies')}</Text>
                 {item.last_reply ? `  ${item.last_reply.author.split(' ')[0]}: ${item.last_reply.body}` : ''}
               </Text>
             </View>
