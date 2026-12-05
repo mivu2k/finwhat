@@ -74,8 +74,8 @@ export function FeedMessage({ item, grouped, onDecide, onApprove }: { item: Thre
               {item.possible_duplicate && (
                 <View accessibilityLabel="Possible duplicate: another expense here has the same amount, vendor and date"
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: t.warnSoft }}>
-                  <Ionicons name="copy-outline" size={11} color={t.warn} />
-                  <Text style={{ color: t.warn, fontSize: 11, fontWeight: '700' }}>{tr('Possible duplicate')}</Text>
+                  <Ionicons name="copy-outline" size={12} color={t.warn} />
+                  <Text style={{ color: t.warn, fontSize: 12, fontWeight: '700' }}>{tr('Possible duplicate')}</Text>
                 </View>
               )}
             </View>

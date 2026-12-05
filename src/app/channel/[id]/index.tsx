@@ -16,15 +16,15 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const PAGE = 30;
-function dayLabel(s: string) {
+function dayLabel(s: string, tr: (k: string) => string) {
   const d = new Date(s.replace(' ', 'T') + 'Z'), today = new Date();
   const diff = Math.round((new Date(today.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 864e5);
-  return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  return diff === 0 ? tr('Today') : diff === 1 ? tr('Yesterday') : d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 }
 // plain questions, never mixed: what I can approve, what of mine is unfinished, what waits, what to pay, what is done.
 // Approvers see To approve; members see Waiting instead (so each person gets four chips that fit a phone).
 // what the chat box understands, shown one example at a time as its placeholder
-const EXAMPLES = ['lunch 400, taxi 600', 'fuel 2k yesterday cash', 'hotel 6500 card', 'tea 120 kal jazzcash'];
+const EXAMPLES = ['lunch 400, taxi 600', 'fuel 2k cash', 'hotel 6500 card', 'chai 120 kal'];
 const FILTERS: { id: 'approve' | 'mine' | 'pending' | 'unpaid' | 'done'; name: string; statuses: Status[]; who?: 'approver' | 'member' }[] = [
   { id: 'approve', name: 'To approve', statuses: ['submitted', 'under_review'], who: 'approver' }, // others' only (server)
   { id: 'mine', name: 'Drafts', statuses: ['draft', 'needs_info'] }, // own only (server)
@@ -66,9 +66,11 @@ export default function ChannelThreads() {
     approving.current.delete(r.id);
   };
   const [sending, setSending] = useState<string | null>(null); // what quick entry is posting right now
-  const undoRef = useRef<(() => void) | null>(null); // set during the 3-second hold before a quick line is sent
+  const catsRef = useRef<{ id: string; name: string }[] | null>(null); // workspace categories, fetched on the first quick send
+  const undoRef = useRef<(() => void) | null>(null); // set during the 5-second hold before a quick line is sent
   const [exampleAt, setExampleAt] = useState(0); // which example the chat box shows; it changes every 6 seconds
-  useEffect(() => { const h = setInterval(() => setExampleAt(n => n + 1), 6000); return () => clearInterval(h); }, []);
+  const [typing, setTyping] = useState(false);
+  useEffect(() => { if (typing) return; const h = setInterval(() => setExampleAt(n => n + 1), 6000); return () => clearInterval(h); }, [typing]);
   const [hint, setHint] = useState<string | null>(null); // why the last quick line could not be sent
 
   const fetchPage = useCallback(async (from: number) => {
@@ -91,7 +93,7 @@ export default function ChannelThreads() {
     const text = quick.trim();
     if (!text || busy) return;
     const today = new Date().toISOString().slice(0, 10);
-    const cats = channel ? await api<{ id: string; name: string }[]>('GET', `/workspaces/${channel.workspace_id}/categories`).catch(() => []) : [];
+    const cats = catsRef.current ?? (catsRef.current = channel ? await api<{ id: string; name: string }[]>('GET', `/workspaces/${channel.workspace_id}/categories`).catch(() => null) : null) ?? [];
     const meta = quickMeta(text, today, cats); // "fuel 2k yesterday cash" -> date, paid with, category
     const { items, bad } = parseQuickList(meta.rest.replace(/,/g, '\n').replace(/(\d)\n(\d{3}\b)/g, '$1,$2'));
     if (!items.length || bad.length) return setHint(bad.length && items.length ? `No amount in "${bad.join('", "')}". Add one, like "lunch 400".` : tr('Add how much, like "lunch 400".'));
@@ -104,7 +106,7 @@ export default function ChannelThreads() {
     const understood = [items.length === 1 ? items[0].description : items.map(i => i.description).join(', '),
       `${channel?.base_currency ?? ''} ${items.reduce((s, i) => s + i.amount, 0).toLocaleString('en-US')}`, when, meta.method ? METHOD[meta.method] : null].filter(Boolean).join(' · ');
     setBusy(true); setQuick(''); setSending(understood); // the box is free again at once; the line above it says what is going out
-    const go = await new Promise<boolean>(res => { undoRef.current = () => res(false); setTimeout(() => res(true), 3000); });
+    const go = await new Promise<boolean>(res => { undoRef.current = () => res(false); setTimeout(() => res(true), 5000); });
     undoRef.current = null;
     if (!go) { setQuick(text); setBusy(false); setSending(null); return; } // taken back: the words return to the box
     try {
@@ -150,6 +152,7 @@ export default function ChannelThreads() {
   const match = (f: (typeof FILTERS)[number], r: Thread) => f.statuses.includes(r.status)
     && (f.id === 'approve' ? r.created_by !== uid : f.id === 'mine' ? r.created_by === uid : true);
   // the server already filtered; this keeps a just-changed row from showing under a filter it no longer matches
+  const review = Math.max(0, (counts.waiting_amount ?? 0) - (counts.approve_amount ?? 0)); // waiting on someone other than you
   const filtered = filter ? rows.filter(r => match(FILTERS.find(f => f.id === filter)!, r)) : rows;
   const empty = (r: Thread) => r.created_by === uid && r.status === 'draft' && r.amount == null;
   const shown: (Thread & { folded?: number })[] = [];
@@ -187,13 +190,16 @@ export default function ChannelThreads() {
         </View>) }} />
       <View style={{ paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderColor: t.border, backgroundColor: t.card }}>
         <Chips scroll fade={t.card} options={chipOptions} value={filter} onChange={setFilter} />
+        {byAmount && <Button small kind="text" icon="close" title={tr('Largest first')}
+          style={{ alignSelf: 'flex-start', marginTop: 6 }} onPress={() => setByAmount(false)} />}
         {channel && ((counts.waiting_amount ?? 0) > 0 || (counts.to_pay_amount ?? 0) > 0) && (
           <Text accessibilityRole="summary" style={{ paddingTop: 10, fontSize: 14, color: t.muted, fontVariant: ['tabular-nums'] }}>
             {(counts.approve_amount ?? 0) > 0 && <Text style={{ color: t.warn, fontWeight: '800' }}>{money(counts.approve_amount, channel.base_currency)}</Text>}
-            {(counts.approve_amount ?? 0) > 0 && ` ${tr('waits on you')}  ·  `}
-            {(counts.waiting_amount ?? 0) > 0 && <Text style={{ color: t.text, fontWeight: '800' }}>{money(counts.waiting_amount, channel.base_currency)}</Text>}
-            {(counts.waiting_amount ?? 0) > 0 && ` ${tr((counts.approve_amount ?? 0) > 0 ? 'waiting' : 'in review')}`}
-            {(counts.waiting_amount ?? 0) > 0 && (counts.to_pay_amount ?? 0) > 0 && '  ·  '}
+            {(counts.approve_amount ?? 0) > 0 && ` ${tr('waits on you')}`}
+            {(counts.approve_amount ?? 0) > 0 && (review > 0 || (counts.to_pay_amount ?? 0) > 0) && '  ·  '}
+            {review > 0 && <Text style={{ color: t.text, fontWeight: '800' }}>{money(review, channel.base_currency)}</Text>}
+            {review > 0 && ` ${tr('in review')}`}
+            {review > 0 && (counts.to_pay_amount ?? 0) > 0 && '  ·  '}
             {(counts.to_pay_amount ?? 0) > 0 && <Text style={{ color: t.text, fontWeight: '800' }}>{money(counts.to_pay_amount, channel.base_currency)}</Text>}
             {(counts.to_pay_amount ?? 0) > 0 && ` ${tr('to pay')}`}
           </Text>
@@ -214,7 +220,8 @@ export default function ChannelThreads() {
               for (let i = 0; i < ids.length; i += 50) // the server takes 50 at a time
                 results.push(...(await api<{ results: { ok: boolean; error?: string }[] }>('POST', '/threads/bulk-transition', { ids: ids.slice(i, i + 50), to: 'approved' })).results);
               const bad = results.filter(x => !x.ok);
-              Alert.alert(bad.length ? `${results.length - bad.length} approved, ${bad.length} not` : `${results.length} approved`, [...new Set(bad.map(b => b.error))].join('\n'));
+              const why = results.map((x, n) => x.ok ? null : `${(() => { const r = shown.find(s => s.id === ids[n]); return r?.title ?? r?.vendor ?? 'Expense'; })()}: ${x.error}`).filter(Boolean);
+              Alert.alert(bad.length ? `${results.length - bad.length} approved, ${bad.length} not` : `${results.length} approved`, why.join('\n'));
               fetchPage(0); loadCounts();
             } catch (e) { Alert.alert(tr('Error'), errMsg(e)); }
             setBusy(false);
@@ -246,7 +253,7 @@ export default function ChannelThreads() {
               {newDay && (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, marginTop: 16, marginBottom: 2 }}>
                   <View style={{ flex: 1, height: 1, backgroundColor: t.border }} />
-                  <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600' }}>{dayLabel(item.created_at)}</Text>
+                  <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600' }}>{dayLabel(item.created_at, tr)}</Text>
                   <View style={{ flex: 1, height: 1, backgroundColor: t.border }} />
                 </View>
               )}
@@ -282,10 +289,10 @@ export default function ChannelThreads() {
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, height: 44, paddingHorizontal: 12, borderRadius: 22,
               ...(pressed ? inset(t, 3) : raised(t, 3)) })}>
             <Ionicons name="document-text-outline" size={17} color={t.primary} />
-            <Text style={{ color: t.text, fontWeight: '700', fontSize: 13 }}>Form</Text>
+            <Text style={{ color: t.text, fontWeight: '700', fontSize: 13 }}>{tr('Form')}</Text>
           </Press>
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', ...inset(t, 3), borderRadius: 22, paddingLeft: 14, paddingRight: 4, minHeight: 44, marginRight: 4 }}>
-            <TextInput value={quick} onChangeText={x => { setQuick(x); setHint(null); }} placeholder={tr(EXAMPLES[exampleAt % EXAMPLES.length])} placeholderTextColor={t.faint} multiline
+            <TextInput value={quick} onChangeText={x => { setQuick(x); setHint(null); }} placeholder={tr(EXAMPLES[exampleAt % EXAMPLES.length])} placeholderTextColor={t.faint} multiline onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}
               accessibilityLabel={tr('Type an expense, like lunch 400')} onSubmitEditing={quickSend} blurOnSubmit numberOfLines={1}
               style={[{ flex: 1, color: t.text, fontSize: 16, paddingVertical: 11, maxHeight: 120,
                 // Urdu reads right to left: once the line holds Arabic script, it lines up on the right
@@ -324,13 +331,13 @@ export default function ChannelThreads() {
         { icon: 'wallet-outline', label: tr('Advance'), hint: tr('Money given before it is spent'), onPress: () => router.push(`/channel/${id}/new?kind=advance`) },
       ]} />
       <Sheet visible={menu} onClose={() => setMenu(false)} title={channel ? `# ${channel.name}` : ''} options={[
-        { icon: byAmount ? 'time-outline' : 'swap-vertical-outline', label: byAmount ? 'Sort by time' : 'Sort by amount',
-          hint: byAmount ? 'Newest next to the chat box' : 'Largest next to the chat box', onPress: () => setByAmount(v => !v) },
-        { icon: 'bar-chart-outline', label: 'Reports', hint: 'PDF and Excel for this channel', onPress: () => router.push(`/channel/${id}/reports`) },
-        { icon: 'people-outline', label: tr('Members'), hint: 'Invites, limits, delegation', onPress: () => router.push(`/channel/${id}/members`) },
-        { icon: 'repeat-outline', label: 'Recurring expenses', onPress: () => router.push(`/channel/${id}/recurring`) },
+        { icon: byAmount ? 'time-outline' : 'swap-vertical-outline', label: tr(byAmount ? 'Sort by time' : 'Sort by amount'),
+          hint: tr(byAmount ? 'Newest next to the chat box' : 'Largest next to the chat box'), onPress: () => setByAmount(v => !v) },
+        { icon: 'bar-chart-outline', label: tr('Reports'), hint: tr('PDF and Excel for this channel'), onPress: () => router.push(`/channel/${id}/reports`) },
+        { icon: 'people-outline', label: tr('Members'), hint: tr('Invites, limits, delegation'), onPress: () => router.push(`/channel/${id}/members`) },
+        { icon: 'repeat-outline', label: tr('Recurring expenses'), onPress: () => router.push(`/channel/${id}/recurring`) },
         ...(isApprover(role) ? [{ icon: 'shield-checkmark-outline' as const, label: tr('Audit log'), onPress: () => router.push(`/channel/${id}/audit`) }] : []),
-        ...(role === 'owner' && channel && !channel.parent_id ? [{ icon: 'git-branch-outline' as const, label: 'New sub-channel', hint: 'Starts with the same members', onPress: () => setSubName('') }] : []),
+        ...(role === 'owner' && channel && !channel.parent_id ? [{ icon: 'git-branch-outline' as const, label: tr('New sub-channel'), hint: tr('Starts with the same members'), onPress: () => setSubName('') }] : []),
         ...(role === 'owner' ? [{ icon: 'settings-outline' as const, label: tr('Settings'), onPress: () => router.push(`/channel/${id}/settings`) }] : []),
       ]} />
       <Sheet visible={photoSheet} onClose={() => setPhotoSheet(false)} title={tr('Photo')} options={[
