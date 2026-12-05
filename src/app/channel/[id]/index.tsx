@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Text, TextInput, View } from 'react-native';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
@@ -8,7 +8,7 @@ import { useChannel } from '../../../lib/useChannel';
 import { useUserId } from '../../../lib/auth';
 import { useT } from '../../../lib/i18n';
 import { isApprover, type Status } from '../../../lib/workflow';
-import { Press, Button, Field, LoadFailed, Skeleton, Alert, Chips, Empty, IconButton, Screen, Sheet, confirmAsync, inset, money, okToSubmit, raised, useTheme } from '../../../lib/ui';
+import { Press, BottomSheet, Button, Field, LoadFailed, Skeleton, Alert, Chips, Empty, IconButton, Screen, Sheet, confirmAsync, inset, money, okToSubmit, raised, useTheme } from '../../../lib/ui';
 import { FeedMessage } from '../../../components/FeedMessage';
 import { parseQuickList, quickMeta } from '../../../lib/quickList';
 import { Ionicons } from '@expo/vector-icons';
@@ -26,8 +26,8 @@ function dayLabel(s: string) {
 // what the chat box understands, shown one example at a time as its placeholder
 const EXAMPLES = ['lunch 400, taxi 600', 'fuel 2k yesterday cash', 'hotel 6500 card', 'tea 120 kal jazzcash'];
 const FILTERS: { id: 'approve' | 'mine' | 'pending' | 'unpaid' | 'done'; name: string; statuses: Status[]; who?: 'approver' | 'member' }[] = [
-  { id: 'approve', name: 'To approve', statuses: ['submitted', 'under_review'], who: 'approver' }, // others' only (server)
-  { id: 'mine', name: 'Your drafts', statuses: ['draft', 'needs_info'] }, // own only (server)
+  { id: 'approve', name: 'Approve', statuses: ['submitted', 'under_review'], who: 'approver' }, // others' only (server)
+  { id: 'mine', name: 'Drafts', statuses: ['draft', 'needs_info'] }, // own only (server)
   { id: 'pending', name: 'Waiting', statuses: ['submitted', 'under_review'], who: 'member' },
   { id: 'unpaid', name: 'To pay', statuses: ['approved', 'unpaid'] },
   { id: 'done', name: 'Done', statuses: ['paid', 'closed', 'rejected'] },
@@ -157,7 +157,20 @@ export default function ChannelThreads() {
   const canCreate = role && role !== 'viewer';
   return (
     <Screen>
-      <Stack.Screen options={{ title: channel ? `# ${channel.name}` : '', headerRight: () => (
+      <Stack.Screen options={{ title: channel ? `# ${channel.name}` : '', headerTitle: () => (
+        <View style={{ flexShrink: 1 }}>
+          <Text accessibilityRole="header" style={{ color: t.text, fontSize: 18, fontWeight: '700' }} numberOfLines={1}>{channel ? `# ${channel.name}` : ''}</Text>
+          {!!channel?.subchannels?.length && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
+              <Text style={{ color: t.muted, fontSize: 12 }}>{tr('Sub-channels')}: </Text>
+              {channel.subchannels.map((c, n) => (
+                <Press key={c.id} accessibilityRole="link" accessibilityLabel={`Open sub-channel ${c.name}`} onPress={() => router.push(`/channel/${c.id}`)} hitSlop={12}>
+                  <Text style={{ color: t.primary, fontSize: 12, fontWeight: '600' }}>{n ? ', ' : ''}{c.name} ›</Text>
+                </Press>
+              ))}
+            </View>
+          )}
+        </View>), headerRight: () => (
         <View style={{ flexDirection: 'row' }}>
           <IconButton name="ellipsis-vertical" label="More" onPress={() => setMenu(true)} />
         </View>) }} />
@@ -197,27 +210,6 @@ export default function ChannelThreads() {
         {channel?.my_scope && channel.my_scope !== 'all' && (
           <Text style={{ color: t.muted, fontSize: 12, paddingTop: 8 }}>{tr(channel.my_scope === 'own' ? 'You see only your own records here.' : 'You see your own records and those of the people assigned to you.')}</Text>
         )}
-        {!!channel?.subchannels?.length && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 4, paddingTop: 6, alignItems: 'center' }}>
-            <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600', marginRight: 4 }}>{tr('Sub-channels')}</Text>
-            {channel.subchannels.map(c => (
-              <Press key={c.id} accessibilityRole="link" accessibilityLabel={`Open sub-channel ${c.name}`} onPress={() => router.push(`/channel/${c.id}`)}
-                style={{ minHeight: 44, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <Text style={{ color: t.primary, fontWeight: '600', fontSize: 14, textDecorationLine: 'underline' }}>{c.name}</Text>
-                <Ionicons name="chevron-forward" size={14} color={t.primary} />
-              </Press>
-            ))}
-          </ScrollView>
-        )}
-        {subName !== null && (
-          <View style={{ gap: 8, paddingTop: 10 }}>
-            <Field autoFocus label="Sub-channel name" placeholder="Lahore site" value={subName} onChangeText={setSubName} onSubmitEditing={addSub} />
-            <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'flex-end' }}>
-              <Button small kind="ghost" title="Cancel" onPress={() => setSubName(null)} />
-              <Button small title="Create" disabled={!subName.trim()} onPress={addSub} />
-            </View>
-          </View>
-        )}
       </View>
       {/* edge-to-edge Android does not resize for the keyboard: lift the feed and chat box ourselves */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'} keyboardVerticalOffset={insets.top + 56}>
@@ -248,7 +240,7 @@ export default function ChannelThreads() {
             </View>
           );
         }}
-        ListEmptyComponent={!loaded ? <Skeleton rows={3} height={120} /> : <View style={{ transform: [{ scaleY: -1 }] }}>{failed ? <LoadFailed error={failed} onRetry={() => fetchPage(0)} /> : filter ? <Empty icon="checkmark-done-outline" title={tr(filter === 'approve' ? 'Nothing is waiting on you' : 'Nothing here')} hint={tr('Clear the filter to see everything.')} />
+        ListEmptyComponent={!loaded ? <Skeleton rows={5} height={64} /> : <View style={{ transform: [{ scaleY: -1 }] }}>{failed ? <LoadFailed error={failed} onRetry={() => fetchPage(0)} /> : filter ? <Empty icon="checkmark-done-outline" title={tr(filter === 'approve' ? 'Nothing is waiting on you' : 'Nothing here')} hint={tr('Clear the filter to see everything.')} />
           : <Empty icon="receipt-outline" title={tr('No expenses yet.')} hint="Post the first one below: fill a form, record a voice note or snap a receipt." />}</View>}
       />
       {canCreate && (sending || hint) && (
@@ -287,6 +279,11 @@ export default function ChannelThreads() {
         </View>
       )}
       </KeyboardAvoidingView>
+      <BottomSheet visible={subName !== null} onClose={() => setSubName(null)}>
+        <Text style={{ color: t.text, fontSize: 18, fontWeight: '800' }}>New sub-channel</Text>
+        <Field autoFocus label="Sub-channel name" placeholder="Lahore site" value={subName ?? ''} onChangeText={setSubName} onSubmitEditing={addSub} />
+        <Button title="Create" disabled={!subName?.trim()} onPress={addSub} />
+      </BottomSheet>
       <Sheet visible={!!deciding} onClose={() => setDeciding(null)} title={deciding ? `${deciding.title ?? deciding.vendor ?? 'Expense'} · ${deciding.currency} ${deciding.amount ?? ''}` : ''} options={deciding ? [
         { icon: 'checkmark-circle-outline', label: tr('Approve'),
           hint: channel?.owner_approval_limit != null && Number(deciding.amount) > Number(channel.owner_approval_limit)

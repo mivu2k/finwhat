@@ -9,6 +9,7 @@ const ur: Record<string, string> = {
   'accounted for': 'حساب شدہ', 'reply': 'جواب', 'replies': 'جوابات', 'Receipt': 'رسید', 'Voice note': 'صوتی نوٹ', 'PDF receipt': 'پی ڈی ایف رسید',
   'You see only your own records here.': 'یہاں آپ صرف اپنے ریکارڈ دیکھتے ہیں۔', 'You see your own records and those of the people assigned to you.': 'آپ اپنے اور اپنے ذمہ لوگوں کے ریکارڈ دیکھتے ہیں۔',
   'Sub-channels': 'ذیلی چینل', 'fuel 2k yesterday cash': 'پیٹرول 2000 کل نقد', 'hotel 6500 card': 'ہوٹل 6500 کارڈ', 'tea 120 kal jazzcash': 'چائے 120 کل جاز کیش',
+  'Drafts': 'مسودے', 'New sub-channel': 'نیا ذیلی چینل',
   'waiting': 'منتظر', 'to pay': 'ادا کرنا ہے', 'Undo': 'واپس لیں',
   'Needs you': 'آپ کے لیے', 'To approve': 'منظوری کے لیے', 'Your drafts': 'آپ کے مسودے', 'Waiting': 'منتظر', 'To pay': 'ادائیگی باقی', 'Done': 'مکمل',
   'lunch 400, taxi 600': 'کھانا 400، ٹیکسی 600', 'Type an expense, like lunch 400': 'خرچ لکھیں، جیسے کھانا 400',
