@@ -55,7 +55,7 @@ function PaymentForm({ thread, onDone }: { thread: Thread; onDone: () => void })
     <View style={{ gap: 14, backgroundColor: t.surface, borderRadius: radius.md, padding: 14 }}>
       <Text accessibilityRole="header" style={{ color: t.text, fontSize: 16, fontWeight: '700' }}>{thread.kind === 'advance' ? 'Record handover' : tr('Record payment')}</Text>
       <Field icon="cash-outline" label={`${tr('Amount')} (up to ${money(remaining, thread.currency)})`} placeholder="0.00" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
-      <Chips label="Paid by" options={[['cash', 'Cash', 'cash-outline'], ['bank_transfer', 'Bank', 'business-outline'], ['card', 'Card', 'card-outline'], ['wallet', 'Wallet', 'wallet-outline']]
+      <Chips scroll label="Paid by" options={[['cash', 'Cash', 'cash-outline'], ['bank_transfer', 'Bank', 'business-outline'], ['card', 'Card', 'card-outline'], ['wallet', 'Wallet', 'wallet-outline']]
         .map(([id, name, icon]) => ({ id, name, icon: icon as IconName }))} value={method} onChange={setMethod} />
       <Field label={tr('Reference no.')} placeholder="Optional" value={reference} onChangeText={setReference} />
       <DateField label={tr('Paid on')} value={paidOn} onChangeText={setPaidOn} />
@@ -375,10 +375,10 @@ export default function ThreadScreen() {
               {actions.map(a => {
                 const act = thread.status === 'closed' ? { label: 'Reopen', icon: 'refresh' as IconName } : ACTION[a.to] ?? { label: LABEL[a.to], icon: 'arrow-forward' as IconName };
                 return <Button key={a.to} small busy={busy} icon={act.icon} kind={a.to === 'rejected' ? 'danger' : a.to === 'approved' || a.to === 'submitted' ? 'primary' : 'ghost'}
-                  title={tr(act.label)} onPress={() => transition(a.to, a.reasonRequired)} />;
+                  title={tr(act.label)} style={{ flexGrow: 1 }} onPress={() => transition(a.to, a.reasonRequired)} />;
               })}
-              {canPay && <Button small kind={paying ? 'primary' : 'ghost'} icon="cash" title={isAdvance ? 'Record handover' : tr('Record payment')} onPress={() => setPaying(!paying)} />}
-              {editable && <Button small kind="ghost" icon="create-outline" title={tr('Edit')} onPress={() => setEditing({ initial: thread })} />}
+              {canPay && <Button small kind={paying ? 'primary' : 'ghost'} icon="cash" title={isAdvance ? 'Record handover' : tr('Record payment')} style={{ flexGrow: 1 }} onPress={() => setPaying(!paying)} />}
+              {editable && <Button small kind="ghost" icon="create-outline" title={tr('Edit')} style={{ flexGrow: 1 }} onPress={() => setEditing({ initial: thread })} />}
             </View>
           )}
           {paying && canPay && <PaymentForm thread={thread} onDone={() => { setPaying(false); refresh(); }} />}

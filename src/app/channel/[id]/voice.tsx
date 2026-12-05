@@ -22,7 +22,10 @@ export default function Voice() {
   // the phone's own speech engine (Google, Samsung...); fully offline where it supports that, else it may use the network
   const onDevice = MODE === 'local' && Platform.OS === 'android' && Speech.isRecognitionAvailable();
   const [listening, setListening] = useState(false);
-  const [heard, setHeard] = useState({ final: '', partial: '' });
+  const [heard, setHeardState] = useState({ final: '', partial: '' });
+  const heardRef = useRef(heard);
+  const setHeard = (f: typeof heard | ((h: typeof heard) => typeof heard)) => setHeardState(h => (heardRef.current = typeof f === 'function' ? f(h) : f));
+  const stopping = useRef(false);
   const [started, setStarted] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const fileUri = useRef<string | null>(null);
@@ -38,7 +41,7 @@ export default function Voice() {
     if (e.error === 'language-not-supported' || e.error === 'network') {
       await Speech.androidTriggerOfflineModelDownload({ locale: 'en-US' }).catch(() => {});
       Alert.alert('Offline speech not ready', 'The phone is getting its English speech model. Try again in a minute, or record now and fill the form by hand.');
-    } else if (e.error !== 'no-speech' && e.error !== 'aborted') Alert.alert(tr('Error'), e.message);
+    } else if (e.error !== 'no-speech' && e.error !== 'aborted' && !(e.error === 'client' && stopping.current)) Alert.alert(tr('Error'), e.message);
   });
   useEffect(() => { if (!listening) return; const i = setInterval(() => setElapsed(Date.now() - started), 250); return () => clearInterval(i); }, [listening, started]);
 
@@ -61,7 +64,7 @@ export default function Voice() {
       setHeard({ final: '', partial: '' }); fileUri.current = null; setStarted(Date.now()); setElapsed(0); setListening(true);
       Speech.start({ lang: 'en-US', interimResults: true, continuous: true, requiresOnDeviceRecognition: Speech.supportsOnDeviceRecognition(),
         contextualStrings: ['lunch', 'dinner', 'fuel', 'petrol', 'taxi', 'rickshaw', 'hotel', 'tea', 'chai', 'cash', 'card', 'thousand', 'hundred', 'rupees'], addsPunctuation: false, recordingOptions: { persist: true },
-        androidIntentOptions: { EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 3000, EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 3000, EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS: 10000 } });
+        androidIntentOptions: { EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 3000, EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 3000 } });
       return;
     }
     try { await recorder.prepareToRecordAsync(); recorder.record(); }
@@ -73,8 +76,10 @@ export default function Voice() {
     try {
       let uri: string | null, mime = Platform.OS === 'web' ? 'audio/webm' : 'audio/mp4', ext = Platform.OS === 'web' ? 'webm' : 'm4a', text: string | null = null;
       if (onDevice) {
+        stopping.current = true;
         uri = await new Promise<string | null>(res => { finished.current = res; Speech.stop(); });
-        mime = 'audio/wav'; ext = 'wav'; text = `${heard.final} ${heard.partial}`.trim() || null;
+        stopping.current = false;
+        mime = 'audio/wav'; ext = 'wav'; text = `${heardRef.current.final} ${heardRef.current.partial}`.trim() || null;
       } else { await recorder.stop(); uri = recorder.uri; }
       if (!uri) throw new Error('No recording');
       const threadId = uuid();
