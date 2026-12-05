@@ -784,7 +784,8 @@ export function Chips<T extends string>({ options, value, onChange, label, scrol
             // a toggle button, not a radio: tapping the chosen chip again clears it
             <Press key={o.id} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onChange(on ? null : o.id)}
               style={({ pressed }) => ({ minHeight: 40, flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 14, borderRadius: radius.pill,
-                ...(on || pressed ? inset(t, 3) : raised(t, 3)), ...(!on && o.tone === 'warn' && { backgroundColor: t.warnSoft }) })}>
+                ...(on || pressed ? inset(t, 3) : raised(t, 3)), ...(on && { backgroundColor: t.primarySoft, borderWidth: 1.5, borderColor: t.primary }),
+                ...(!on && o.tone === 'warn' && { backgroundColor: t.warnSoft }) })}>
               {on ? <Ionicons name="checkmark" size={16} color={t.primary} /> : o.icon && <Ionicons name={o.icon} size={16} color={o.tone === 'warn' ? t.warn : t.muted} />}
               <Text style={{ color: on ? t.primaryDark : o.tone === 'warn' ? t.warn : t.text, fontWeight: on || o.tone === 'warn' ? '700' : '500', fontSize: 13 }}>{o.name}</Text>
             </Press>
