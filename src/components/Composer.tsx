@@ -76,14 +76,14 @@ export function Composer({ value, onChange, onSend, onAttach, members, placehold
           <IconButton name="close" label="Cancel reply" size={18} onPress={() => onCancelReply?.()} />
         </View>
       )}
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
-        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', backgroundColor: t.containerHigh, borderRadius: 26, paddingHorizontal: 2, minHeight: 52 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: t.containerHigh, borderRadius: 26, paddingHorizontal: 2, minHeight: 52 }}>
           {onAttach && <IconButton name="attach" label="Attach receipt or file" color={t.muted} onPress={onAttach} />}
           <TextInput ref={input} accessibilityLabel={placeholder} value={value} onChangeText={onChange} placeholder={placeholder}
             placeholderTextColor={t.faint} multiline onKeyPress={onKey} blurOnSubmit={false}
             onContentSizeChange={e => setHeight(Math.min(Math.max(24, e.nativeEvent.contentSize.height), 120))}
-            style={[{ flex: 1, minWidth: 0, color: t.text, fontSize: 16, lineHeight: 22, height: Math.max(24, height), marginVertical: 14, paddingHorizontal: 4, paddingVertical: 0 },
-              Platform.OS === 'web' ? ({ outlineStyle: 'none', resize: 'none' } as object) : { textAlignVertical: 'top' }]} />
+            style={[{ flex: 1, minWidth: 0, color: t.text, fontSize: 16, lineHeight: 22, height: Math.max(24, height), marginVertical: 12, paddingHorizontal: 4, paddingVertical: 0 },
+              Platform.OS === 'web' ? ({ outlineStyle: 'none', resize: 'none' } as object) : { textAlignVertical: 'center', includeFontPadding: false }]} />
           <IconButton name="at" label="Mention someone" color={query !== undefined ? t.primary : t.muted}
             onPress={() => { onChange(value && !/\s$/.test(value) ? `${value} @` : `${value}@`); input.current?.focus(); }} />
         </View>
