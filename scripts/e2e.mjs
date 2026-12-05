@@ -63,7 +63,9 @@ try {
   const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
   check(!!found, 'quick entry created the expense');
   if (found) {
-    const t = await api(`/threads/${found.id}`);
+    // quick entry holds 3 s for Undo, creates the expense, then submits it: wait for that last step
+    let t = await api(`/threads/${found.id}`);
+    for (let i = 0; i < 20 && t.status === 'draft'; i++) { await sleep(500); t = await api(`/threads/${found.id}`); }
     check(Number(t.amount) === 607, `amount is 607 (got ${t.amount})`);
     check(t.payment_method === 'cash', `paid with cash (got ${t.payment_method})`);
     check(String(t.expense_date).slice(0, 10) === yesterday, `dated yesterday (got ${t.expense_date})`);
