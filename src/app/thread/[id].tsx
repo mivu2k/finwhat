@@ -196,9 +196,8 @@ export default function ThreadScreen() {
         )}
         <ExpenseForm workspaceId={channel.workspace_id} baseCurrency={channel.base_currency} initial={editing.initial}
           confidence={editing.confidence} submitLabel={tr('Save changes')} onSubmit={async v => {
-            try { await api('PATCH', `/threads/${id}`, { ...v, if_updated_at: thread!.updated_at }); }
+            try { await api('PATCH', `/threads/${id}`, { ...v, if_updated_at: thread!.updated_at, edit_note: editing.confidence ? 'converted' : 'edited' }); }
             catch (e) { return Alert.alert(tr('Error'), errMsg(e)); }
-            await api('POST', `/threads/${id}/messages`, { body: editing.confidence ? 'converted to form (reviewed)' : 'edited the expense details' }).catch(() => {});
             setEditing(null); refresh();
           }} />
         <Button kind="text" title={tr('Cancel edit')} onPress={() => setEditing(null)} />

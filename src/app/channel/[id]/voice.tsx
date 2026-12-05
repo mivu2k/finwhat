@@ -1,3 +1,4 @@
+import { joinHeard } from '../../../lib/quickList';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -28,7 +29,7 @@ export default function Voice() {
   const finished = useRef<((uri: string | null) => void) | null>(null);
   useSpeechRecognitionEvent('result', e => {
     const text = e.results[0]?.transcript ?? '';
-    setHeard(h => (e.isFinal ? { final: `${h.final} ${text}`.trim(), partial: '' } : { ...h, partial: text }));
+    setHeard(h => (e.isFinal ? { final: joinHeard(h.final, text), partial: '' } : { ...h, partial: text }));
   });
   useSpeechRecognitionEvent('audioend', e => { fileUri.current = e.uri; });
   useSpeechRecognitionEvent('end', () => { setListening(false); finished.current?.(fileUri.current); finished.current = null; });
@@ -58,7 +59,8 @@ export default function Voice() {
       const p = await Speech.requestPermissionsAsync();
       if (!p.granted) return Alert.alert(tr('Error'), 'Microphone permission denied');
       setHeard({ final: '', partial: '' }); fileUri.current = null; setStarted(Date.now()); setElapsed(0); setListening(true);
-      Speech.start({ lang: 'en-US', interimResults: true, continuous: true, requiresOnDeviceRecognition: Speech.supportsOnDeviceRecognition(), addsPunctuation: true, recordingOptions: { persist: true } });
+      Speech.start({ lang: 'en-US', interimResults: true, continuous: true, requiresOnDeviceRecognition: Speech.supportsOnDeviceRecognition(),
+        contextualStrings: ['lunch', 'dinner', 'fuel', 'petrol', 'taxi', 'rickshaw', 'hotel', 'tea', 'chai', 'cash', 'card', 'thousand', 'hundred', 'rupees'], addsPunctuation: true, recordingOptions: { persist: true } });
       return;
     }
     try { await recorder.prepareToRecordAsync(); recorder.record(); }

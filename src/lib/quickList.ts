@@ -43,3 +43,13 @@ export function quickMeta(text: string, today: string, categories: { id: string;
   if (cat) category_id = cat.id;
   return { rest: rest.replace(/[ \t]{2,}/g, ' ').trim(), date, method, category_id };
 }
+
+/** Adds a recognised segment, dropping words it repeats from the end of what was already heard. */
+export function joinHeard(prev: string, next: string) {
+  const a = prev.trim().split(/\s+/).filter(Boolean), b = next.trim().split(/\s+/).filter(Boolean);
+  const w = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  if (b.length && a.length >= b.length && a.slice(-b.length).every((x, n) => w(x) === w(b[n]))) return prev.trim(); // whole segment again
+  let k = Math.min(a.length, b.length);
+  while (k > 0 && !a.slice(-k).every((x, n) => w(x) === w(b[n]))) k--;
+  return [...a, ...b.slice(k)].join(' ');
+}

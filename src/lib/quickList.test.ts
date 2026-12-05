@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseQuickList, quickMeta } from './quickList.ts';
+import { joinHeard, parseQuickList, quickMeta } from './quickList.ts';
 
 test('quick list: amount last or first, currency words, thousands, bad lines kept', () => {
   const r = parseQuickList('lunch 400\ntraveling 600\n\n600 taxi\nHotel - Rs 12,500.50\nfuel 2k\njust words\nbus 0');
@@ -21,4 +21,11 @@ test('quick line extras: date words, payment method, category name', () => {
 test('quick list: Urdu digits and the Urdu comma', () => {
   assert.deepEqual(parseQuickList('کھانا ۴۰۰\nٹیکسی ۱٬۲۰۰').items.map(i => i.amount), [400, 1200]);
   assert.deepEqual(parseQuickList('چائے ٥٠').items, [{ description: 'چائے', amount: 50 }]);
+});
+
+test('joinHeard drops words Android repeats between voice segments', () => {
+  assert.equal(joinHeard('Fuel', 'Fuel 200'), 'Fuel 200');
+  assert.equal(joinHeard('lunch 400', 'lunch 400'), 'lunch 400');
+  assert.equal(joinHeard('lunch 400 and', 'and taxi 600'), 'lunch 400 and taxi 600');
+  assert.equal(joinHeard('', 'tea 120'), 'tea 120');
 });

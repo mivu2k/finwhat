@@ -395,6 +395,7 @@ export async function updateThread(pool: Pool, uid: string, threadId: string, bo
     if (t.kind !== 'advance') await c.query('UPDATE ledger_entries SET amount = ?, currency = ?, category_id = ?, entry_date = COALESCE(?, entry_date) WHERE thread_id = ?',
       [nt.amount, nt.currency, nt.category_id, nt.expense_date, threadId]);
     await audit(c, uid, t.channel_id, 'threads', threadId, 'UPDATE', t, f);
+    if (body.edit_note) await systemMessage(c, threadId, `${await userName(c, uid)} ${body.edit_note === 'converted' ? 'converted the receipt to a form' : 'edited the expense details'}`);
   });
 }
 
