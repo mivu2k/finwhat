@@ -887,7 +887,7 @@ export function coreRoutes(pool: Pool, env: CoreEnv): Route[] {
     // dup marks another visible expense here with the same amount, vendor and date
     const list = await rows(pool, `SELECT x.*,
         (SELECT 1 FROM threads o WHERE o.channel_id = x.channel_id AND o.id <> x.id AND x.amount IS NOT NULL AND o.amount = x.amount
-          AND o.expense_date <=> x.expense_date AND LOWER(COALESCE(o.vendor, '')) = LOWER(COALESCE(x.vendor, '')) AND o.status <> 'rejected' AND ${visibleSql('o')} LIMIT 1) AS dup,
+          AND o.expense_date <=> x.expense_date AND SUBSTR(LOWER(COALESCE(o.vendor, '')), 1, 12) = SUBSTR(LOWER(COALESCE(x.vendor, '')), 1, 12) AND o.status <> 'rejected' AND ${visibleSql('o')} LIMIT 1) AS dup,
         (SELECT JSON_OBJECT('id', m.attachment_id, 'type', m.type, 'mime', a.mime) FROM thread_messages m JOIN attachments a ON a.id = m.attachment_id
           WHERE m.thread_id = x.id AND m.type IN ('image','voice','file') AND m.author_id = x.created_by ORDER BY m.created_at LIMIT 1) AS preview_att,
         (SELECT tr.text FROM transcripts tr WHERE tr.thread_id = x.id ORDER BY tr.created_at LIMIT 1) AS transcript,

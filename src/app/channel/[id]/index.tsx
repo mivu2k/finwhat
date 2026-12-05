@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
@@ -59,6 +59,7 @@ export default function ChannelThreads() {
     catch (e) { Alert.alert(tr('Error'), errMsg(e)); }
   };
   const [sending, setSending] = useState<string | null>(null); // what quick entry is posting right now
+  const undoRef = useRef<(() => void) | null>(null); // set during the 3-second hold before a quick line is sent
   const [hint, setHint] = useState<string | null>(null); // why the last quick line could not be sent
 
   const fetchPage = useCallback(async (from: number) => {
@@ -88,13 +89,22 @@ export default function ChannelThreads() {
     const threadId = uuid();
     const body = items.length === 1 ? { title: items[0].description, amount: items[0].amount }
       : { title: items.map(i => i.description).join(', ').slice(0, 120), line_items: items.map(i => ({ description: i.description, amount: i.amount })) };
-    setBusy(true); setQuick(''); setSending(text); // the box is free again at once; the line above it says what is going out
+    // say back what was understood, and hold it 3 seconds so a typo ("lunch 4000") can be taken back before anyone sees it
+    const METHOD: Record<string, string> = { cash: 'cash', card: 'card', bank_transfer: 'bank', wallet: 'wallet' };
+    const when = !meta.date || meta.date === today ? 'today' : meta.date;
+    const understood = [items.length === 1 ? items[0].description : items.map(i => i.description).join(', '),
+      `${channel?.base_currency ?? ''} ${items.reduce((s, i) => s + i.amount, 0).toLocaleString('en-US')}`, when, meta.method ? METHOD[meta.method] : null].filter(Boolean).join(' · ');
+    setBusy(true); setQuick(''); setSending(understood); // the box is free again at once; the line above it says what is going out
+    const go = await new Promise<boolean>(res => { undoRef.current = () => res(false); setTimeout(() => res(true), 3000); });
+    undoRef.current = null;
+    if (!go) { setQuick(text); setBusy(false); setSending(null); return; } // taken back: the words return to the box
     try {
       const r = await send('POST', `/channels/${id}/threads`, { ...body, id: threadId, currency: channel?.base_currency, source_type: 'form',
         expense_date: meta.date ?? today, payment_method: meta.method, category_id: meta.category_id });
       // same duplicate check as the form: a match asks before submitting, and Cancel leaves a draft
       if (r.queued || (await okToSubmit(threadId, tr)))
-        await send('POST', `/threads/${threadId}/transition`, { to: 'submitted' }).catch(e => Alert.alert('Saved as a draft', errMsg(e)));
+        await send('POST', `/threads/${threadId}/transition`, { to: 'submitted' })
+          .catch(e => Alert.alert('Saved as a draft', `It couldn't be sent for approval (${errMsg(e)}). Open it from the feed to fix it and submit.`));
       if (r.queued) Alert.alert(tr('Offline: will sync when back online'));
       fetchPage(0); loadCounts();
     } catch (e) { setQuick(text); Alert.alert(tr('Error'), errMsg(e)); } // nothing typed is lost
@@ -241,7 +251,8 @@ export default function ChannelThreads() {
         // a status line that sits on the chat box: what is going out, or why it could not
         <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: t.card }}>
           {sending ? <ActivityIndicator size="small" color={t.primary} /> : <Ionicons name="information-circle-outline" size={16} color={t.warn} />}
-          <Text style={{ flex: 1, color: sending ? t.muted : t.warn, fontSize: 13 }} numberOfLines={2}>{sending ? `${tr('Sending')} "${sending}"…` : hint}</Text>
+          <Text style={{ flex: 1, color: sending ? t.text : t.warn, fontSize: 13 }} numberOfLines={2}>{sending ? `${tr('Sending')}: ${sending}` : hint}</Text>
+          {sending && <Button small kind="text" title={tr('Undo')} onPress={() => undoRef.current?.()} />}
         </View>
       )}
       {canCreate ? (

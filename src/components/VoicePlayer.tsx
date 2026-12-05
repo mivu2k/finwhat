@@ -29,7 +29,7 @@ export function VoicePlayer({ url, compact }: { url: string; mine?: boolean; com
     if (st.playing) player.pause(); else player.play();
   };
   if (compact) return ( // just the button, with a ring that fills as it plays: fits a list row
-    <Press accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause voice note' : 'Play voice note'} onPress={toggle} hitSlop={4}
+    <Press accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause voice note' : 'Play voice note'} onPress={e => { e?.stopPropagation?.(); toggle(); }} hitSlop={4}
       style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: t.primary, alignItems: 'center', justifyContent: 'center',
         borderWidth: 3, borderColor: pct > 0 ? t.primarySoft : t.primary }}>
       {pending ? <ActivityIndicator color={t.primaryText} /> : <Ionicons name={st.playing ? 'pause' : 'play'} size={18} color={t.primaryText} />}
@@ -37,7 +37,7 @@ export function VoicePlayer({ url, compact }: { url: string; mine?: boolean; com
   );
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, minWidth: 200 }}>
-      <Press accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause voice note' : 'Play voice note'} onPress={toggle}
+      <Press accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause voice note' : 'Play voice note'} onPress={e => { e?.stopPropagation?.(); toggle(); }}
         style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: t.primary, alignItems: 'center', justifyContent: 'center' }}>
         {pending ? <ActivityIndicator color={t.primaryText} /> : <Ionicons name={st.playing ? 'pause' : 'play'} size={20} color={t.primaryText} />}
       </Press>

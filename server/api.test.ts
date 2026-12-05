@@ -754,16 +754,19 @@ test('channel feed: server-side filters and the possible-duplicate flag', async 
   const day = '2026-11-20';
   const a = await ok(tok.mem, 'POST', `/channels/${c}/threads`, { title: 'Fuel', vendor: 'PSO', amount: 900, currency: 'PKR', expense_date: day });
   const b = await ok(tok.mem, 'POST', `/channels/${c}/threads`, { title: 'Fuel again', vendor: 'pso', amount: 900, currency: 'PKR', expense_date: day });
+  const d1 = await ok(tok.mem, 'POST', `/channels/${c}/threads`, { title: 'Dinner', vendor: "Chucky's Chicken (DHA)", amount: 3330, currency: 'PKR', expense_date: day });
+  const d2 = await ok(tok.mem, 'POST', `/channels/${c}/threads`, { title: 'Dinner 2', vendor: "Chucky's Chicken (foodpanda)", amount: 3330, currency: 'PKR', expense_date: day });
   await ok(tok.mem, 'POST', `/channels/${c}/threads`, { title: 'Draft only', currency: 'PKR' });
   await ok(tok.mem, 'POST', `/threads/${a.id}/transition`, { to: 'submitted' });
   const feed = await ok(tok.head, 'GET', `/channels/${c}/threads`);
   assert.ok(feed.find((t: any) => t.id === a.id).possible_duplicate && feed.find((t: any) => t.id === b.id).possible_duplicate);
+  assert.ok(feed.find((t: any) => t.id === d1.id).possible_duplicate && feed.find((t: any) => t.id === d2.id).possible_duplicate); // same start of vendor name
   // "Needs you": the approver sees others' submitted work; the member sees their own drafts
   assert.deepEqual((await ok(tok.head, 'GET', `/channels/${c}/threads?filter=you`)).map((t: any) => t.title), ['Fuel']);
-  assert.deepEqual((await ok(tok.mem, 'GET', `/channels/${c}/threads?filter=you`)).map((t: any) => t.title).sort(), ['Draft only', 'Fuel again']);
+  assert.deepEqual((await ok(tok.mem, 'GET', `/channels/${c}/threads?filter=you`)).map((t: any) => t.title).sort(), ['Dinner', 'Dinner 2', 'Draft only', 'Fuel again']);
   assert.deepEqual((await ok(tok.head, 'GET', `/channels/${c}/threads?status=submitted`)).map((t: any) => t.title), ['Fuel']);
   assert.deepEqual((await ok(tok.head, 'GET', `/channels/${c}/threads?filter=approve`)).map((t: any) => t.title), ['Fuel']);
-  assert.deepEqual((await ok(tok.mem, 'GET', `/channels/${c}/threads?filter=mine`)).map((t: any) => t.title).sort(), ['Draft only', 'Fuel again']);
+  assert.deepEqual((await ok(tok.mem, 'GET', `/channels/${c}/threads?filter=mine`)).map((t: any) => t.title).sort(), ['Dinner', 'Dinner 2', 'Draft only', 'Fuel again']);
   const n = await ok(tok.head, 'GET', `/channels/${c}/counts`);
   assert.deepEqual([n.approve, n.mine, n.waiting_amount, n.to_pay_amount], [1, 0, 900, 0]);
 });
