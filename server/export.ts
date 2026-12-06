@@ -109,6 +109,7 @@ export function exportRoutes(app: Express, pool: Pool, auth: RequestHandler, jso
     if (filters.from) { where.push(`${day} >= ?`); params.push(filters.from); }
     if (filters.to) { where.push(`${day} <= ?`); params.push(filters.to); }
     if (filters.category) { where.push('t.category_id = ?'); params.push(filters.category); }
+    if (filters.thread) { where.push('t.id = ?'); params.push(filters.thread); }
     if (filters.member) { where.push('t.created_by = ?'); params.push(filters.member); }
     if (filters.payout) { where.push('EXISTS (SELECT 1 FROM payments pp WHERE pp.thread_id = t.id AND pp.reference = ?)'); params.push(filters.payout); } // a payout slip
     if (report.advances) where.push(`t.kind = 'advance' AND ${ADVANCE_OUTSTANDING} > 0.005`);

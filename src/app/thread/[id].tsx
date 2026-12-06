@@ -1,3 +1,4 @@
+import { ReportsCard } from '../../components/ReportsCard';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Image, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
@@ -78,6 +79,7 @@ export default function ThreadScreen() {
   const [paying, setPaying] = useState(false);
   const [busy, setBusy] = useState(false);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [asking, setAsking] = useState<{ to: Status; required: boolean } | null>(null);
   const [reason, setReason] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
@@ -415,7 +417,14 @@ export default function ThreadScreen() {
           <Text style={{ color: t.muted, fontSize: 12 }}>{channel ? `#${channel.name} · ` : ''}{replies} {replies === 1 ? 'reply' : 'replies'}</Text>
         </View>),
         // channel owners and workspace admins
-        headerRight: channel?.can_delete ? () => <IconButton name="trash-outline" label="Delete this expense" color={t.danger} onPress={remove} /> : undefined }} />
+        headerRight: () => (
+          <View style={{ flexDirection: 'row' }}>
+            <IconButton name="download-outline" label={tr('Export PDF or Excel')} onPress={() => setExporting(true)} />
+            {channel?.can_delete && <IconButton name="trash-outline" label="Delete this expense" color={t.danger} onPress={remove} />}
+          </View>) }} />
+      <BottomSheet visible={exporting} onClose={() => setExporting(false)}>
+        <ReportsCard title={tr('Export this expense')} filters={{ thread: id }} hint={thread.title ?? thread.vendor ?? ''} />
+      </BottomSheet>
       <BottomSheet visible={!!asking} onClose={() => setAsking(null)}>
         {asking && <>
           <Text accessibilityRole="header" style={{ color: t.text, fontSize: 18, fontWeight: '800' }}>

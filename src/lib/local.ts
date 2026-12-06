@@ -244,12 +244,13 @@ export async function restoreBackup(json: string) {
 }
 
 /** Offline reports: rows for the phone's PDF and spreadsheet (CSV). */
-export async function localReportRows(report: string, channel?: string, from?: string, to?: string) {
+export async function localReportRows(report: string, channel?: string, from?: string, to?: string, thread?: string) {
   const { pool } = await engine();
   const r = REPORTS[report] ?? REPORTS.all;
   const where = ['t.status IN (?)']; const params: unknown[] = [r.statuses];
   const day = 'COALESCE(t.expense_date, SUBSTR(t.created_at, 1, 10))';
   if (channel) { where.push('(t.channel_id = ? OR ch.parent_id = ?)'); params.push(channel, channel); }
+  if (thread) { where.push('t.id = ?'); params.push(thread); }
   if (from) { where.push(`${day} >= ?`); params.push(from); }
   if (to) { where.push(`${day} <= ?`); params.push(to); }
   if (r.advances) where.push(`t.kind = 'advance'`);

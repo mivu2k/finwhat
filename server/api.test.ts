@@ -386,6 +386,9 @@ test('mentions notify, reactions toggle, search views, duplicates, export link',
   const { url } = await ok(tok.acct, 'POST', '/export-link', { kind: 'csv', workspace: ws });
   const csv = await (await fetch(url)).text();
   assert.match(csv, /Date,Type,Channel/);
+  // one expense on its own: only its row
+  const one1 = await (await fetch((await ok(tok.acct, 'POST', '/export-link', { kind: 'csv', thread: id })).url)).text();
+  assert.equal(one1.trim().split('\n').length, 2, one1);
   assert.equal((await fetch(url.replace(/sig=(.)/, (_, c) => 'sig=' + (c === 'X' ? 'Y' : 'X')))).status, 403); // always a changed signature
   for (const kind of ['xlsx', 'pdf', 'receipts']) {
     const r = await fetch((await ok(tok.acct, 'POST', '/export-link', { kind, workspace: ws })).url);

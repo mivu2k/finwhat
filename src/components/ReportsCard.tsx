@@ -13,7 +13,7 @@ const CHOICES = [{ id: 'all', name: 'All' }, { id: 'pending', name: 'Pending' },
 const cell = (v: unknown) => { const s = String(v ?? ''); const safe = /^[=+\-@]/.test(s) ? `'${s}` : s; return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe; };
 
 /** Choose what to include, then download. Server mode gets the server's reports; offline mode builds PDF/CSV on the phone. */
-export function ReportsCard({ filters, hint }: { filters: Record<string, string>; hint: string }) {
+export function ReportsCard({ filters, hint, title = 'Reports' }: { filters: Record<string, string>; hint: string; title?: string }) {
   const t = useTheme();
   const [report, setReport] = useState('all');
   const offline = MODE === 'local';
@@ -23,7 +23,7 @@ export function ReportsCard({ filters, hint }: { filters: Record<string, string>
   }
   async function phone(kind: 'pdf' | 'csv') {
     try {
-      const { title, rows } = await localReportRows(report, filters.channel, filters.from, filters.to);
+      const { title, rows } = await localReportRows(report, filters.channel, filters.from, filters.to, filters.thread);
       let uri: string;
       if (kind === 'pdf') {
         const html = reportHtml({ title, rows, from: filters.from, to: filters.to });
@@ -42,8 +42,8 @@ export function ReportsCard({ filters, hint }: { filters: Record<string, string>
   }
   return (
     <Card>
-      <H>Reports</H>
-      <Chips label="What to include" value={report} onChange={r => r && setReport(r)} options={CHOICES} />
+      <H>{title}</H>
+      {!filters.thread && <Chips label="What to include" value={report} onChange={r => r && setReport(r)} options={CHOICES} />}
       <Text style={{ color: t.muted, fontSize: 13 }}>{hint}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {offline ? <>

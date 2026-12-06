@@ -4,4 +4,4 @@ export const localRequest: (method: string, path: string, body?: unknown) => Pro
 export const localUpload: (threadId: string, uri: string, name: string, mime: string, id: string, transcript?: string | null) => Promise<any> = unavailable;
 export const dumpBackup: () => Promise<string> = unavailable;
 export const restoreBackup: (json: string) => Promise<void> = unavailable;
-export const localReportRows: (report: string, channel?: string, from?: string, to?: string) => Promise<{ title: string; rows: Record<string, any>[] }> = unavailable;
+export const localReportRows: (report: string, channel?: string, from?: string, to?: string, thread?: string) => Promise<{ title: string; rows: Record<string, any>[] }> = unavailable;

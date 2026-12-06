@@ -190,6 +190,7 @@ export default function ChannelThreads() {
           )}
         </View>), headerRight: () => (
         <View style={{ flexDirection: 'row' }}>
+          <IconButton name="download-outline" label={tr('Export PDF or Excel')} onPress={() => router.push(`/channel/${id}/reports`)} />
           <IconButton name="ellipsis-vertical" label="More" onPress={() => setMenu(true)} />
         </View>) }} />
       <View style={{ paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderColor: t.border, backgroundColor: t.card }}>

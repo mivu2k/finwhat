@@ -15,6 +15,7 @@ const ur: Record<string, string> = {
   'Sort by time': 'وقت کے حساب سے', 'Sort by amount': 'رقم کے حساب سے', 'Newest next to the chat box': 'نیا سب سے نیچے', 'Largest next to the chat box': 'بڑی رقم سب سے نیچے',
   'Largest first': 'بڑی رقم پہلے', 'fuel 2k cash': 'پیٹرول 2000 نقد', 'chai 120 kal': 'چائے 120 کل',
   'Discard voice note': 'صوتی نوٹ حذف کریں', 'Send voice note': 'صوتی نوٹ بھیجیں', 'Say it, like "lunch 400"': 'بولیں، جیسے "lunch 400"',
+  'Export PDF or Excel': 'پی ڈی ایف یا ایکسل', 'Export this expense': 'یہ خرچ ایکسپورٹ کریں',
   'waits on you': 'آپ کے منتظر', 'in review': 'جائزے میں', 'drafts need details': 'مسودوں میں تفصیل باقی', 'Show': 'دکھائیں',
   'waiting': 'منتظر', 'to pay': 'ادا کرنا ہے', 'Undo': 'واپس لیں',
   'Needs you': 'آپ کے لیے', 'To approve': 'منظوری کے لیے', 'Your drafts': 'آپ کے مسودے', 'Waiting': 'منتظر', 'To pay': 'ادائیگی باقی', 'Done': 'مکمل',
