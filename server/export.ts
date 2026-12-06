@@ -25,7 +25,15 @@ const LABELS: Record<string, string> = { submitted: 'Submitted', under_review: '
 const PAID_WITH: Record<string, string> = { cash: 'Cash', bank_transfer: 'Bank transfer', card: 'Card', wallet: 'Wallet' };
 // same hues as the app's status pills (DESIGN.md: The Fixed Status Rule)
 const STATUS_HEX: Record<string, string> = { draft: '7B8490', submitted: '3B7DD8', under_review: '8B6CD8', approved: '2E9E62', rejected: 'D9534F', needs_info: 'E08A2E', unpaid: 'C9962B', paid: '169C8C', closed: '6B7280' };
-const TEAL = '0F766E', TEAL_MIST = 'DDF1EE', INK = '14171B', MUTED = '4A525C';
+const TEAL = '0F766E', INK = '14171B', MUTED = '4A525C';
+const mixHex = (a: string, b: string, k: number) => [0, 2, 4].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('').toUpperCase();
+const lum = (h: string) => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+/** The theme's accent as 6 hex digits, darkened until white text on it reaches 4.5:1; teal when none is given. */
+export function accentHex(v: unknown) {
+  let h = typeof v === 'string' && /^#?[0-9a-f]{6}$/i.test(v) ? v.replace('#', '').toUpperCase() : TEAL;
+  for (let n = 0; n < 10 && 1.05 / (lum(h) + 0.05) < 4.5; n++) h = mixHex(h, '000000', 0.15);
+  return h;
+}
 const fmt = (n: unknown) => Number(n ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dayLabel = (iso: string) => { const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number); return y ? `${d} ${MONTHS[m - 1]} ${y}` : ''; };
@@ -100,6 +108,8 @@ export function exportRoutes(app: Express, pool: Pool, auth: RequestHandler, jso
     if (sig.length !== good.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return res.status(403).json({ error: 'bad link' });
     const { uid, kind, filters, exp } = JSON.parse(Buffer.from(p, 'base64url').toString());
     if (exp < Date.now()) return res.status(403).json({ error: 'link expired' });
+    // exports wear the person's own accent colour (from their theme), deepened if white text would not read on it
+    const ACC = accentHex(filters.accent), MIST = mixHex(ACC, 'FFFFFF', 0.86);
 
     const report = REPORTS[filters.report] ?? REPORTS.all;
     const where = ['t.status IN (?)', visibleSql()]; const params: unknown[] = [uid, report.statuses, uid];
@@ -157,16 +167,16 @@ export function exportRoutes(app: Express, pool: Pool, auth: RequestHandler, jso
       const argb = (hex: string) => `FF${hex}`;
       const head = (row: ExcelJS.Row) => {
         row.font = { bold: true, color: { argb: 'FFFFFFFF' } }; row.height = 20; row.alignment = { vertical: 'middle' };
-        row.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(TEAL) } }; });
+        row.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(ACC) } }; });
       };
       const print = (ws: ExcelJS.Worksheet) => { ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 } };
         ws.headerFooter = { oddFooter: `&L${orgName} · ${report.title} report&RPage &P of &N` }; };
       const money = `#,##0.00`;
       // Summary: what the period cost, by status, category and person
-      const sum = wb.addWorksheet('Summary', { properties: { tabColor: { argb: argb(TEAL) } } });
+      const sum = wb.addWorksheet('Summary', { properties: { tabColor: { argb: argb(ACC) } } });
       sum.columns = [{ width: 34 }, { width: 10 }, { width: 18 }, { width: 10 }];
       sum.addRow([orgName]).font = { bold: true, size: 18, color: { argb: argb(INK) } };
-      sum.addRow([`${report.title} report`]).font = { bold: true, size: 12, color: { argb: argb(TEAL) } };
+      sum.addRow([`${report.title} report`]).font = { bold: true, size: 12, color: { argb: argb(ACC) } };
       sum.addRow([`Period: ${filters.from ? dayLabel(filters.from) : 'Beginning'} to ${dayLabel(filters.to || stamp)}`]).font = { color: { argb: argb(MUTED) } };
       sum.addRow([`Prepared by ${preparedBy ?? ''} on ${dayLabel(stamp)}`]).font = { color: { argb: argb(MUTED) } };
       const table = (title: string, data: [string, { n: number; total: number }][], color?: (k: string) => string | undefined) => {
@@ -179,7 +189,7 @@ export function exportRoutes(app: Express, pool: Pool, auth: RequestHandler, jso
         });
         const last = sum.rowCount;
         const t = sum.addRow(['Total', data.length ? { formula: `SUM(B${first}:B${last})` } : 0, data.length ? { formula: `SUM(C${first}:C${last})` } : 0, '']);
-        t.font = { bold: true }; t.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(TEAL_MIST) } }; });
+        t.font = { bold: true }; t.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(MIST) } }; });
       };
       const statusKey = Object.fromEntries(Object.entries(LABELS).map(([k, v]) => [v, k]));
       table('By status', byStatus, k => STATUS_HEX[statusKey[k]]);
@@ -206,7 +216,7 @@ export function exportRoutes(app: Express, pool: Pool, auth: RequestHandler, jso
       const tot = ws.addRow({ title: `Total expenses (${base_currency})`,
         base_amount: { formula: `SUMIFS(${col('base_amount')}2:${col('base_amount')}${n},${col('type')}2:${col('type')}${n},"Expense")` } as never,
         paid: { formula: `SUBTOTAL(109,${col('paid')}2:${col('paid')}${n})` } as never });
-      tot.font = { bold: true }; tot.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(TEAL_MIST) } }; });
+      tot.font = { bold: true }; tot.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(MIST) } }; });
       if (advanceRows.length) ws.addRow({ title: `Total advances (${base_currency})`,
         base_amount: { formula: `SUMIFS(${col('base_amount')}2:${col('base_amount')}${n},${col('type')}2:${col('type')}${n},"Advance")` } as never }).font = { bold: true };
       print(ws);
@@ -244,7 +254,7 @@ export function exportRoutes(app: Express, pool: Pool, auth: RequestHandler, jso
     if (kind === 'pdf') {
       res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${name}.pdf"` });
       // ponytail: built-in Helvetica has no Urdu glyphs; embed a Noto Nastaliq font when Urdu PDFs matter.
-      const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36, bufferPages: true, info: { Title: `${orgName} · ${report.title} report`, Author: preparedBy ?? '', Creator: 'ExpenseChat' } });
+      const doc = new PDFDocument({ size: 'A4', layout: 'portrait', margin: 36, bufferPages: true, info: { Title: `${orgName} · ${report.title} report`, Author: preparedBy ?? '', Creator: 'ExpenseChat' } });
       doc.pipe(res);
       // Urdu/Arabic: the built-in font has no such letters and the PDF library does not reorder mixed right-to-left text,
       // so a line holding any of that script is laid out here: right to left by runs, Urdu runs in Noto Naskh Arabic,
@@ -270,32 +280,34 @@ export function exportRoutes(app: Express, pool: Pool, auth: RequestHandler, jso
           cx -= w + gap;
         }
       };
-      const C = { teal: `#${TEAL}`, mist: `#${TEAL_MIST}`, ink: `#${INK}`, muted: `#${MUTED}`, faint: '#8A929C', zebra: '#F6F8FA', rule: '#DDE2E7' };
-      const L = 36, W = 770, BOTTOM = 540;
+      const C = { teal: `#${ACC}`, mist: `#${MIST}`, ink: `#${INK}`, muted: `#${MUTED}`, faint: '#8A929C', zebra: '#F6F8FA', rule: '#DDE2E7' };
+      const L = 36, W = 523, BOTTOM = 772;
       // header band
-      doc.rect(0, 0, 842, 74).fill(C.teal);
-      put(orgName, L, 16, { width: 470, size: 20, bold: true, color: '#fff' });
-      doc.font('Helvetica').fontSize(11).fillOpacity(0.9).text(`${report.title} report`, L, 44, { width: 470 }).fillOpacity(1);
-      doc.fontSize(9).text(`${filters.from ? dayLabel(filters.from) : 'From the beginning'} – ${dayLabel(filters.to || stamp)}`, 500, 22, { width: 306, align: 'right' })
-        .text(`Prepared by ${preparedBy ?? ''} · ${dayLabel(stamp)}`, 500, 37, { width: 306, align: 'right' })
-        .text(`${expenseRows.length} ${expenseRows.length === 1 ? 'expense' : 'expenses'}${advanceRows.length ? ` · ${advanceRows.length} ${advanceRows.length === 1 ? 'advance' : 'advances'}` : ''}`, 500, 52, { width: 306, align: 'right' });
+      doc.rect(0, 0, 595, 74).fill(C.teal);
+      put(orgName, L, 16, { width: 290, size: 20, bold: true, color: '#fff' });
+      doc.font('Helvetica').fontSize(11).fillOpacity(0.9).text(`${report.title} report`, L, 44, { width: 290 }).fillOpacity(1);
+      doc.fontSize(9).text(`${filters.from ? dayLabel(filters.from) : 'From the beginning'} – ${dayLabel(filters.to || stamp)}`, 330, 22, { width: 229, align: 'right' })
+        .text(`Prepared by ${preparedBy ?? ''} · ${dayLabel(stamp)}`, 330, 37, { width: 229, align: 'right' })
+        .text(`${expenseRows.length} ${expenseRows.length === 1 ? 'expense' : 'expenses'}${advanceRows.length ? ` · ${advanceRows.length} ${advanceRows.length === 1 ? 'advance' : 'advances'}` : ''}`, 330, 52, { width: 229, align: 'right' });
       // summary tiles: the total first and largest, then what is still open
       let y = 90;
       const tile = (label: string, value: string, x: number, w: number, big = false, color = C.ink) => {
         doc.roundedRect(x, y, w, 50, 6).fill(big ? C.mist : C.zebra);
-        doc.fill(color).font('Helvetica-Bold').fontSize(big ? 16 : 12).text(value, x + 10, y + 9, { width: w - 20, lineBreak: false, ellipsis: true });
+        doc.fill(color).font('Helvetica-Bold').fontSize(big ? 13 : 10.5).text(value, x + 10, y + 9, { width: w - 20, lineBreak: false, ellipsis: true });
         doc.fill(C.muted).font('Helvetica').fontSize(8).text(label, x + 10, y + (big ? 32 : 30), { width: w - 20, lineBreak: false, ellipsis: true });
       };
       const tiles: [string, string, boolean?, string?][] = [[`Total expenses · ${expenseRows.length}`, `${base_currency} ${fmt(total)}`, true, C.teal]];
       byStatus.slice(0, 3).forEach(([st, e]) => tiles.push([`${st} · ${e.n}`, `${base_currency} ${fmt(e.total)}`]));
       if (advanceRows.length) tiles.push([`Advances given · ${advanceRows.length}`, `${base_currency} ${fmt(advanceTotal)}`]);
       if (outstanding) tiles.push(['Advances not accounted for', `${base_currency} ${fmt(outstanding)}`, false, `#${STATUS_HEX.needs_info}`]);
+      tiles.splice(4); // four fit across a portrait page
       const tw = (W - (tiles.length - 1) * 8) / tiles.length;
       tiles.forEach(([lab, val, big, col], i) => tile(lab, val, L + i * (tw + 8), tw, big, col));
       y += 66;
       // the ledger
-      const cols: [string, number, string, boolean?][] = [['Ref', 58, 'ref'], ['Date', 64, 'date'], ['Channel', 86, 'channel_path'], ['Category', 72, 'category'],
-        ['Description', 166, 'desc'], ['By', 76, 'who'], ['Status', 66, 'status'], ['Files', 40, 'rc', true], ['Amount', 84, 'amt', true], ['Paid', 58, 'paid_s', true]];
+      // portrait page: the channel joins the description (only when the report spans channels), files count dropped
+      const cols: [string, number, string, boolean?][] = [['Ref', 58, 'ref'], ['Date', 60, 'date'], ['Category', 56, 'category'],
+        ['Description', 115, 'desc'], ['By', 52, 'who'], ['Status', 52, 'status'], ['Amount', 76, 'amt', true], ['Paid', 54, 'paid_s', true]];
       const header = () => {
         doc.rect(L, y, W, 20).fill(C.teal); let x = L;
         doc.fill('#fff').font('Helvetica-Bold').fontSize(8);
@@ -308,7 +320,7 @@ export function exportRoutes(app: Express, pool: Pool, auth: RequestHandler, jso
         const lines = r.items.length > 1 ? r.items.length : 0, h = 18 + lines * 12;
         room(h);
         if (i % 2) doc.rect(L, y, W, h).fill(C.zebra);
-        const desc = [r.kind === 'advance' ? 'Advance' : '', r.title, r.vendor && r.vendor !== r.title ? r.vendor : ''].filter(Boolean).join(' · ');
+        const desc = [r.kind === 'advance' ? 'Advance' : '', r.title, r.vendor && r.vendor !== r.title ? r.vendor : '', filters.channel || filters.thread ? '' : `#${r.channel_path}`].filter(Boolean).join(' · ');
         const vals: Record<string, string> = { ...r, date: dayLabel(r.entry_date), desc, rc: r.receipts ? String(r.receipts) : '–', who: r.holder ?? r.payer ?? '',
           amt: `${r.currency} ${fmt(r.amount)}`, paid_s: Number(r.paid) ? fmt(r.paid) : '' };
         let x = L;
@@ -319,11 +331,11 @@ export function exportRoutes(app: Express, pool: Pool, auth: RequestHandler, jso
           x += w;
         });
         // line items under their expense, indented, with their own amounts
-        const dx = L + cols.slice(0, 4).reduce((a, c) => a + c[1], 0), ax = L + cols.slice(0, 8).reduce((a, c) => a + c[1], 0);
+        const dx = L + cols.slice(0, 3).reduce((a, c) => a + c[1], 0), ax = L + cols.slice(0, 6).reduce((a, c) => a + c[1], 0);
         if (lines) r.items.forEach((it: Item, j: number) => {
           const iy = y + 17 + j * 12;
-          put(`${it.qty > 1 ? `${it.qty} × ` : ''}${it.description}`, dx + 14, iy, { width: 150, size: 7.5, color: C.muted });
-          doc.fill(C.muted).font('Helvetica').fontSize(7.5).text(fmt(it.amount * it.qty), ax + 5, iy, { width: 74, align: 'right', lineBreak: false });
+          put(`${it.qty > 1 ? `${it.qty} × ` : ''}${it.description}`, dx + 14, iy, { width: 120, size: 7.5, color: C.muted });
+          doc.fill(C.muted).font('Helvetica').fontSize(7.5).text(fmt(it.amount * it.qty), ax + 5, iy, { width: 66, align: 'right', lineBreak: false });
         });
         y += h;
       });
@@ -349,15 +361,15 @@ export function exportRoutes(app: Express, pool: Pool, auth: RequestHandler, jso
       const need = 30 + Math.min(8, Math.max(byCategory.length, byPerson.length)) * 15;
       if (expenseRows.length) {
         if (y + need > BOTTOM) { doc.addPage(); y = 36; }
-        const end = Math.max(mini('By category', byCategory, L, 360, y), mini('By person', byPerson, L + 410, 360, y));
+        const end = Math.max(mini('By category', byCategory, L, 245, y), mini('By person', byPerson, L + 278, 245, y));
         y = end + 10;
       }
       // sign-off
-      if (y + 36 > 566) { doc.addPage(); y = 60; } // the sign-off fits down to just above the footer
+      if (y + 36 > 800) { doc.addPage(); y = 60; } // the sign-off fits down to just above the footer
       doc.page.margins.bottom = 0; // lines and labels may sit below the text area; don't let them start new pages
       ['Prepared by', 'Reviewed by', 'Approved by'].forEach((label, i) => {
-        const x = L + i * 260;
-        doc.moveTo(x, y + 20).lineTo(x + 220, y + 20).lineWidth(0.6).strokeColor(C.faint).stroke();
+        const x = L + i * 180;
+        doc.moveTo(x, y + 20).lineTo(x + 160, y + 20).lineWidth(0.6).strokeColor(C.faint).stroke();
         doc.fill(C.muted).font('Helvetica').fontSize(8).text(label, x, y + 25);
       });
       const pages = doc.bufferedPageRange();
@@ -365,8 +377,8 @@ export function exportRoutes(app: Express, pool: Pool, auth: RequestHandler, jso
         doc.switchToPage(i);
         doc.page.margins.bottom = 0; // footer sits below the text area; without this it spills onto a blank page
         doc.fill(C.faint).font('Helvetica').fontSize(7.5)
-          .text(`${orgName} · ${report.title} report · generated by ExpenseChat on ${dayLabel(stamp)}`, L, 572, { width: W / 2, lineBreak: false })
-          .text(`Page ${i + 1} of ${pages.count}`, L + W / 2, 572, { width: W / 2, align: 'right', lineBreak: false });
+          .text(`${orgName} · ${report.title} report · generated by ExpenseChat on ${dayLabel(stamp)}`, L, 812, { width: W * 0.75, lineBreak: false })
+          .text(`Page ${i + 1} of ${pages.count}`, L + W * 0.75, 812, { width: W * 0.25, align: 'right', lineBreak: false });
       }
       doc.end();
       return;

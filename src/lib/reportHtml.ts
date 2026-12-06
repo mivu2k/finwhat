@@ -15,7 +15,7 @@ const split = (rows: Record<string, any>[], key: (r: Record<string, any>) => str
   const k = key(r) || 'Uncategorised', e = m.get(k) ?? { n: 0, total: 0 }; e.n++; e.total += Number(r.amount); return m.set(k, e);
 }, new Map())].sort((a, b) => b[1].total - a[1].total);
 
-export function reportHtml(o: { title: string; rows: Record<string, any>[]; from?: string; to?: string; preparedBy?: string; currency?: string }) {
+export function reportHtml(o: { title: string; rows: Record<string, any>[]; from?: string; to?: string; preparedBy?: string; currency?: string; accent?: string }) {
   const today = new Date().toISOString().slice(0, 10), cur = o.currency ?? o.rows[0]?.currency ?? '';
   const exp = o.rows.filter(r => r.kind !== 'advance'), adv = o.rows.filter(r => r.kind === 'advance');
   const total = exp.reduce((s, r) => s + Number(r.amount), 0), advTotal = adv.reduce((s, r) => s + Number(r.amount), 0);
@@ -26,17 +26,19 @@ export function reportHtml(o: { title: string; rows: Record<string, any>[]; from
   }).join('')}</div>`;
   const org = o.rows[0]?.workspace ?? 'ExpenseChat';
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-  @page { size: A4 landscape; margin: 14mm 12mm; }
+  @page { size: A4 portrait; margin: 14mm 12mm; }
+  /* the person's theme accent, deepened so white header text stays readable */
+  :root { --acc: color-mix(in srgb, ${/^#[0-9a-f]{6}$/i.test(o.accent ?? '') ? o.accent : '#0F766E'} 72%, black); --mist: color-mix(in srgb, var(--acc) 14%, white); }
   body { font-family: -apple-system, Roboto, 'Noto Sans', 'Noto Nastaliq Urdu', sans-serif; color: #14171B; font-size: 10px; margin: 0; }
-  header { background: #0F766E; color: #fff; padding: 14px 16px; display: flex; justify-content: space-between; border-radius: 6px; }
+  header { background: var(--acc); color: #fff; padding: 14px 16px; display: flex; justify-content: space-between; border-radius: 6px; }
   header h1 { margin: 0; font-size: 20px; } header p { margin: 4px 0 0; opacity: .9; font-size: 11px; } header .r { text-align: right; font-size: 9px; line-height: 1.6; }
   .tiles { display: flex; gap: 8px; margin: 12px 0; } .tile { flex: 1; background: #F6F8FA; border-radius: 6px; padding: 8px 10px; }
-  .tile b { display: block; font-size: 13px; } .tile span { color: #4A525C; font-size: 8px; } .tile.big { background: #DDF1EE; } .tile.big b { color: #0F766E; font-size: 16px; }
-  table { width: 100%; border-collapse: collapse; } th { background: #0F766E; color: #fff; text-align: left; padding: 6px 5px; font-size: 8px; }
+  .tile b { display: block; font-size: 13px; } .tile span { color: #4A525C; font-size: 8px; } .tile.big { background: var(--mist); } .tile.big b { color: var(--acc); font-size: 16px; }
+  table { width: 100%; border-collapse: collapse; } th { background: var(--acc); color: #fff; text-align: left; padding: 6px 5px; font-size: 8px; }
   td { padding: 5px; vertical-align: top; } tr:nth-child(even) td { background: #F6F8FA; } .n { text-align: right; white-space: nowrap; } .ref { color: #8A929C; }
-  .st { font-weight: 700; } .it { color: #4A525C; font-size: 8.5px; padding-left: 10px; } .tot td { background: #DDF1EE !important; font-weight: 700; font-size: 11px; }
+  .st { font-weight: 700; } .it { color: #4A525C; font-size: 8.5px; padding-left: 10px; } .tot td { background: var(--mist) !important; font-weight: 700; font-size: 11px; }
   .minis { display: flex; gap: 40px; margin-top: 14px; page-break-inside: avoid; } .mini { flex: 1; } .mini h3 { font-size: 11px; margin: 0 0 6px; }
-  .bar { display: flex; align-items: center; gap: 6px; margin: 3px 0; } .bar .k { width: 38%; } .bar .b { flex: 1; } .bar i { display: block; height: 6px; background: #0F766E; }
+  .bar { display: flex; align-items: center; gap: 6px; margin: 3px 0; } .bar .k { width: 38%; } .bar .b { flex: 1; } .bar i { display: block; height: 6px; background: var(--acc); }
   .bar .p { width: 30px; color: #4A525C; } .bar b { width: 80px; text-align: right; }
   .sign { display: flex; gap: 40px; margin-top: 30px; page-break-inside: avoid; } .sign div { flex: 1; border-top: .6px solid #8A929C; padding-top: 4px; color: #4A525C; font-size: 8px; }
   </style></head><body>

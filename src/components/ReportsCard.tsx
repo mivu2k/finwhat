@@ -18,7 +18,7 @@ export function ReportsCard({ filters, hint, title = 'Reports' }: { filters: Rec
   const [report, setReport] = useState('all');
   const offline = MODE === 'local';
   async function server(kind: string) {
-    try { Linking.openURL((await api<{ url: string }>('POST', '/export-link', { kind, report, ...filters })).url); }
+    try { Linking.openURL((await api<{ url: string }>('POST', '/export-link', { kind, report, accent: t.primary, ...filters })).url); }
     catch (e) { Alert.alert('Error', errMsg(e)); }
   }
   async function phone(kind: 'pdf' | 'csv') {
@@ -26,7 +26,7 @@ export function ReportsCard({ filters, hint, title = 'Reports' }: { filters: Rec
       const { title, rows } = await localReportRows(report, filters.channel, filters.from, filters.to, filters.thread);
       let uri: string;
       if (kind === 'pdf') {
-        const html = reportHtml({ title, rows, from: filters.from, to: filters.to });
+        const html = reportHtml({ title, rows, from: filters.from, to: filters.to, accent: t.primary });
         uri = (await Print.printToFileAsync({ html })).uri;
       } else {
         const f = new File(Paths.cache, `${report}-report.csv`);
